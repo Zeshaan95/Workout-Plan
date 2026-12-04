@@ -24,6 +24,7 @@ A personal, mobile-first, offline PWA for a 12-week fat-loss plan. You use it on
   - Pull-up max tests on Sun 22 Nov and Sun 27 Dec, done first in Strength B.
   - Festive fortnight, 19 Dec – 1 Jan: weekday jog, Strength C and walk move to 10:00–11:30. Football's time is fixed.
 - **Express Strength C** (`STRENGTH_SESSIONS.strengthC.express`): a 20-minute busy-day version with superset 1 (pull-ups + push-ups) and superset 2 (Bulgarian split squats + pike push-ups), 3 sets each, short warm-up. Chosen per session (`WorkoutLog.variant`); switching keeps sets already done (`switchVariant`). Same aims and progression; express pull-up totals are left out of rule 7. A missed Tuesday Strength C is offered on Wednesday's Today screen (`missedStrengthC`).
+- **Hip mobility** (`HIP_ROUTINES` in `src/plan.ts`, player `src/screens/HipRoutine.tsx`, steps `src/lib/hips.ts`): a daily low-intensity routine for tight hips, not a hard session. It comes in two versions: the full routine (about 8 min) and a 3-minute desk reset for school days. The guided player runs get-ready, hold or reps, then the next step, with beeps and a screen wake lock. Finishing ticks the `hips` habit, which counts in weekly adherence.
 - **Jog progression:** 20–25 min in weeks 1–2, then +5 min each fortnight, capped at 35–40 min.
 - **Daily targets:**
   - 1,900 kcal (floor 1,750)

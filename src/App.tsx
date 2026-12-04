@@ -10,6 +10,7 @@ import FoodAudit from './screens/FoodAudit';
 import FoodEdit from './screens/FoodEdit';
 import RecipeEdit from './screens/RecipeEdit';
 import Habits from './screens/Habits';
+import HipRoutine from './screens/HipRoutine';
 import Logger from './screens/Logger';
 import More from './screens/More';
 import PlanView from './screens/PlanView';
@@ -27,7 +28,7 @@ const TABS = [
   { path: '/more', label: 'More', icon: '≡' },
 ];
 
-const MORE_PATHS = ['/more', '/checkin', '/habits', '/audit', '/settings', '/plan', '/catchup'];
+const MORE_PATHS = ['/hips', '/more', '/checkin', '/habits', '/audit', '/settings', '/plan', '/catchup'];
 
 function useTheme() {
   const { theme } = useSettings();
@@ -86,6 +87,9 @@ export default function App() {
       break;
     case '/log':
       screen = <Logger date={dateOverride} session={route.params.get('session')} variant={route.params.get('variant')} />;
+      break;
+    case '/hips':
+      screen = <HipRoutine version={route.params.get('version')} />;
       break;
     case '/progress':
       screen = <Progress />;

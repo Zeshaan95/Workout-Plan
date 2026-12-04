@@ -34,7 +34,7 @@ export default function HabitsForm({ date, isRestDay, compact }: { date: ISODate
     </div>
   );
 
-  const tickRow = (key: 'creatine' | 'sessionDone', label: string, sub: string, ok: boolean | null) => (
+  const tickRow = (key: 'creatine' | 'hips' | 'sessionDone', label: string, sub: string, ok: boolean | null) => (
     <button type="button" onClick={() => save({ [key]: !h?.[key] })} className="flex min-h-[52px] w-full items-center gap-3 py-1.5 text-left" disabled={ok === null}>
       <span className={`flex h-7 w-7 items-center justify-center rounded-lg border-2 text-sm font-bold ${h?.[key] ? 'border-emerald-500 bg-emerald-500 text-white' : 'border-slate-300 dark:border-slate-600'}`}>
         {h?.[key] ? '✓' : ''}
@@ -59,6 +59,7 @@ export default function HabitsForm({ date, isRestDay, compact }: { date: ISODate
       {numRow('waterL', 'Water', `${t.waterMin}–${t.waterMax} L`, res.water, true, 'L')}
       {numRow('sleepH', 'Sleep', `${t.sleepMin}–${t.sleepMax} hours`, res.sleep, true, 'h')}
       {tickRow('creatine', 'Creatine', 'Daily, no stopping mid-plan', res.creatine)}
+      {tickRow('hips', 'Hip routine', 'Full routine or 3-min desk reset', res.hips)}
       {!compact || !isRestDay ? tickRow('sessionDone', 'Session done', "Today's planned session", res.session) : null}
     </div>
   );

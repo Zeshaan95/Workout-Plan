@@ -235,6 +235,60 @@ export const WEEK_TYPES: Record<WeekType, DayPlanDef[]> = {
 /** Sessions that count as "hard" / trackable for the habit "session done". */
 export const REST_SESSIONS: SessionId[] = ['restCook', 'restSteps'];
 
+// ---------------------------------------------------------------------------
+// Hip mobility (daily, low intensity, not a hard session)
+// ---------------------------------------------------------------------------
+
+export interface HipMove {
+  id: string;
+  name: string;
+  cue: string;
+  /** Hold time in seconds (timed moves). */
+  seconds?: number;
+  /** Reps (counted moves). */
+  reps?: number;
+  /** Done once per side. */
+  perSide?: boolean;
+}
+
+export interface HipRoutine {
+  id: 'full' | 'desk';
+  name: string;
+  length: string;
+  when: string;
+  moves: HipMove[];
+}
+
+export const HIP_ROUTINES: Record<'full' | 'desk', HipRoutine> = {
+  full: {
+    id: 'full',
+    name: 'Hip routine',
+    length: 'about 8 min',
+    when: 'Evenings, rest days, or straight after a session while warm',
+    moves: [
+      { id: 'kneelingHipFlexor', name: 'Half-kneeling hip flexor stretch', cue: 'Back knee on a cushion. Tuck your pelvis under and squeeze the back glute, then shift forward until you feel the front of the hip. Tall chest.', seconds: 60, perSide: true },
+      { id: 'hip9090', name: '90/90 hip switches', cue: 'Sit with both knees bent at 90°. Rotate both knees to the other side slowly, staying tall. Use your hands behind you if needed.', reps: 8, perSide: true },
+      { id: 'pigeon', name: 'Pigeon stretch (or figure-4 on your back)', cue: 'Front shin across, back leg long. Hinge forward over the front leg until you feel the outer hip. Breathe slowly.', seconds: 60, perSide: true },
+      { id: 'adductorRock', name: 'Adductor rock-backs', cue: 'On hands and knees, one leg out to the side, foot flat. Sit your hips back towards your heel, then return.', reps: 10, perSide: true },
+      { id: 'deepSquatHold', name: 'Deep squat hold', cue: 'Hold the pull-up bar, a door frame or a chair. Sit as low as you comfortably can, heels down, and gently push your knees out with your elbows.', seconds: 60 },
+      { id: 'gluteBridgeHold', name: 'Glute bridge hold', cue: 'Lift your hips and squeeze your glutes hard to switch the front of the hips off. Ribs down.', seconds: 30 },
+    ],
+  },
+  desk: {
+    id: 'desk',
+    name: 'Desk reset',
+    length: '3 min',
+    when: 'At school: break time, lunch or after the last lesson',
+    moves: [
+      { id: 'standingHipFlexor', name: 'Standing hip flexor stretch', cue: 'Split stance, back heel up. Tuck your pelvis under and squeeze the back glute until you feel the front of the hip.', seconds: 30, perSide: true },
+      { id: 'seatedFigure4', name: 'Seated figure-4', cue: 'On a chair, ankle on the opposite knee. Sit tall and lean forward gently from the hips.', seconds: 30, perSide: true },
+      { id: 'squatToStand', name: 'Deep squat hold', cue: 'Hold a desk or door frame and sit down into a deep squat, heels down. Breathe.', seconds: 45 },
+    ],
+  },
+};
+
+export const HIP_SAFETY = 'Stretch to a mild pull, never pain. Stop if you feel pinching in the front of the hip, and see a GP or physio for pain rather than tightness.';
+
 export const SESSION_LABELS: Record<SessionId, string> = {
   jog: 'Easy jog',
   strengthC: 'Strength C (garage)',

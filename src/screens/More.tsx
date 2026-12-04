@@ -16,6 +16,7 @@ export default function More() {
         <LinkRow href={`#/checkin?date=${checkDate}`} title="Weekly check-in" sub={`Sunday ${formatUK(checkDate)}${lastSunday >= PLAN.startDate ? '' : ''}`} />
         <LinkRow href={`#/plan${week ? `?week=${week}` : ''}`} title="Plan by week" sub="All 12 weeks, football switch per week" />
         <LinkRow href="#/habits" title="Daily habits" sub="Calories, protein, steps, water, sleep · adherence" />
+        <LinkRow href="#/hips" title="Hip routine" sub="8-minute routine or 3-minute desk reset" />
         <LinkRow href="#/audit" title="Food audit" sub="3-day weigh-and-log to find hidden calories" />
         <LinkRow href="#/catchup" title="Catch up" sub="Add weigh-ins and sessions since 9 Nov" />
         <LinkRow href="#/settings" title="Settings" sub="Targets, height, backup, reset" />

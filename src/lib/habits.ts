@@ -11,11 +11,13 @@ export interface HabitDay {
   sleepH?: number | null;
   sessionDone?: boolean;
   creatine?: boolean;
+  /** Hip routine (full or desk reset) done. */
+  hips?: boolean;
   /** kcal and protein were filled in from the food diary. */
   fromDiary?: boolean;
 }
 
-export type HabitKey = 'kcal' | 'protein' | 'steps' | 'water' | 'sleep' | 'creatine' | 'session';
+export type HabitKey = 'kcal' | 'protein' | 'steps' | 'water' | 'sleep' | 'creatine' | 'hips' | 'session';
 
 export const HABIT_LABELS: Record<HabitKey, string> = {
   kcal: 'Calories',
@@ -24,6 +26,7 @@ export const HABIT_LABELS: Record<HabitKey, string> = {
   water: 'Water',
   sleep: 'Sleep',
   creatine: 'Creatine',
+  hips: 'Hip routine',
   session: 'Session done',
 };
 
@@ -36,6 +39,7 @@ export function habitResults(h: HabitDay | undefined, t: DailyTargets, isRestDay
     water: h?.waterL != null ? h.waterL >= t.waterMin : false,
     sleep: h?.sleepH != null ? h.sleepH >= t.sleepMin : false,
     creatine: !!h?.creatine,
+    hips: !!h?.hips,
     session: isRestDay ? null : !!h?.sessionDone,
   };
 }

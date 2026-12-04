@@ -5,7 +5,7 @@ import { Badge, Card, NumInput, Page, Stat, StatusPill, Toggle } from '../compon
 import { db } from '../db';
 import { setFootball, useDaily, useFootball, useSettings, useToday, useWorkouts } from '../hooks';
 import { dayProgress } from '../lib/food';
-import { PLAN, SESSION_LABELS } from '../plan';
+import { HIP_ROUTINES, PLAN, SESSION_LABELS } from '../plan';
 import { diffDays, formatUK, formatUKLong, formatUKShort, nowTime, shortWeekday, weekdayIndex } from '../lib/dates';
 import { dayPlan, daysLeft, weekIsFestive, weekPlan } from '../lib/schedule';
 import { formatStLb } from '../lib/units';
@@ -222,6 +222,8 @@ export default function Today({ dateOverride }: { dateOverride?: string | null }
         </a>
       )}
 
+      <HipsCard date={today} />
+
       <FoodCard date={today} />
 
       <Card>
@@ -238,6 +240,29 @@ export default function Today({ dateOverride }: { dateOverride?: string | null }
         Goal: 2 stone down (84.3 kg) by Sunday {formatUKShort(PLAN.endDate)} 2027
       </p>
     </Page>
+  );
+}
+
+function HipsCard({ date }: { date: string }) {
+  const h = useLiveQuery(() => db.habits.get(date), [date]);
+  return (
+    <Card>
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <div className="muted text-xs font-medium uppercase tracking-wide">Hips</div>
+          <div className="font-semibold">{h?.hips ? 'Done today ✓' : 'Daily hip routine'}</div>
+          <div className="muted text-sm">{h?.hips ? 'Little and often loosens tight hips.' : `${HIP_ROUTINES.full.length}, or a ${HIP_ROUTINES.desk.length} desk reset at school`}</div>
+        </div>
+      </div>
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        <a className={`${h?.hips ? 'btn-secondary' : 'btn-primary'} px-2 text-sm`} href="#/hips?version=full">
+          Full ({HIP_ROUTINES.full.length.replace('about ', '')})
+        </a>
+        <a className="btn-secondary px-2 text-sm" href="#/hips?version=desk">
+          Desk reset ({HIP_ROUTINES.desk.length})
+        </a>
+      </div>
+    </Card>
   );
 }
 

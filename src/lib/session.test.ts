@@ -41,3 +41,69 @@ describe('session templates', () => {
     expect(p.text).toBe('4 × max − 1');
   });
 });
+
+describe('express Strength C', () => {
+  it('keeps the two key supersets at 3 sets each', async () => {
+    const { buildStrengthLog, supersetSteps } = await import('./session');
+    const log = buildStrengthLog('strengthC', '2026-12-08', 'football', [], 'express');
+    expect(log.variant).toBe('express');
+    expect(log.entries.map((e) => [e.defKey, e.sets.length])).toEqual([
+      ['pullupC', 3], ['pushup', 3], ['bulgarianSplitSquat', 3], ['pikePushup', 3],
+    ]);
+    const steps = supersetSteps(log).map((s) => `${s.label}:${log.entries[s.entryIndex].exerciseId}:${s.set + 1}`);
+    expect(steps).toHaveLength(12);
+    expect(steps.slice(0, 2)).toEqual(['1A:pullup:1', '1B:pushup:1']);
+    expect(steps[6]).toBe('2A:bulgarianSplitSquat:1');
+  });
+  it('uses the same rep aims and progression as the full session', async () => {
+    const { prescription } = await import('./session');
+    const p = prescription(EXERCISES.pullupC, '2026-12-08', 'football', []);
+    expect(p.aim).toBe(6);
+  });
+  it('switching variant keeps sets already done', async () => {
+    const { buildStrengthLog, switchVariant } = await import('./session');
+    const full = buildStrengthLog('strengthC', '2026-12-08', 'football', []);
+    full.entries[0].sets[0] = { reps: 7, done: true };
+    full.entries[4].sets[0] = { reps: 11, done: true }; // hanging leg raises, not in express
+    const express = switchVariant(full, 'express', 'football', []);
+    expect(express.variant).toBe('express');
+    expect(express.entries[0].sets).toHaveLength(3);
+    expect(express.entries[0].sets[0]).toEqual({ reps: 7, done: true });
+    expect(express.entries.some((e) => e.defKey === 'hangingLegRaiseC')).toBe(true);
+    expect(express.entries.some((e) => e.defKey === 'slGluteBridge')).toBe(false);
+    const back = switchVariant(express, 'full', 'football', []);
+    expect(back.variant).toBeUndefined();
+    expect(back.entries.find((e) => e.defKey === 'pullupC')!.sets).toHaveLength(4);
+    expect(back.entries.find((e) => e.defKey === 'hangingLegRaiseC')!.sets[0]).toEqual({ reps: 11, done: true });
+  });
+  it('express pull-up totals are left out of the strength warning', async () => {
+    const { strengthWarnings } = await import('./workouts');
+    const pull = (date: string, reps: number[], variant?: 'express') => ({
+      date, session: 'strengthC' as const, status: 'complete' as const, variant,
+      entries: [{ exerciseId: 'pullup', sets: reps.map((r) => ({ reps: r, done: true })) }],
+    });
+    // 24 → 18 → 18 looks like two drops if express counted; it shouldn't.
+    expect(strengthWarnings([pull('2026-11-24', [6, 6, 6, 6]), pull('2026-12-01', [6, 6, 6], 'express'), pull('2026-12-08', [6, 6, 5], 'express')])).toEqual([]);
+  });
+});
+
+describe('missed Tuesday', () => {
+  it('suggests Strength C on Wednesday if Tuesday was missed', async () => {
+    const { missedStrengthC } = await import('./session');
+    expect(missedStrengthC('2026-12-09', {}, [])).toBe('2026-12-08');
+    const done = [{ date: '2026-12-08', session: 'strengthC' as const, status: 'complete' as const, entries: [] }];
+    expect(missedStrengthC('2026-12-09', {}, done)).toBeNull();
+    const doneWed = [{ date: '2026-12-09', session: 'strengthC' as const, status: 'complete' as const, entries: [] }];
+    expect(missedStrengthC('2026-12-09', {}, doneWed)).toBeNull();
+    expect(missedStrengthC('2026-12-10', {}, [])).toBeNull(); // Thursday
+    expect(missedStrengthC('2026-12-08', {}, [])).toBeNull(); // Tuesday itself
+  });
+});
+
+describe('express prescription text', () => {
+  it('shows 3 sets when the set count is overridden', async () => {
+    const { prescription } = await import('./session');
+    expect(prescription(EXERCISES.pullupC, '2026-12-08', 'football', [], 3).text).toBe('3 × max − 1');
+    expect(prescription(EXERCISES.bulgarianSplitSquat, '2026-12-08', 'football', [], 3).text).toBe('3 × 10–12 each leg');
+  });
+});

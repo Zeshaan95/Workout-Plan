@@ -61,6 +61,14 @@ export interface StrengthSession {
   supersets?: [string, string][];
   supersetRestSec?: number;
   progression?: string[];
+  /** Short version for busy days (Strength C): the two key supersets, fewer sets. */
+  express?: {
+    length: string;
+    sets: number;
+    warmUp: string[];
+    supersets: [string, string][];
+    note: string;
+  };
 }
 
 export interface DayPlanDef {
@@ -173,6 +181,16 @@ export const STRENGTH_SESSIONS: Record<'strengthA' | 'strengthB' | 'strengthC', 
       'Add a rep per set each week while form stays strict',
       'Past 12 reps on split squats or pull-ups, add a loaded backpack (start at 2.5–5 kg)',
     ],
+    express: {
+      length: '20 min',
+      sets: 3,
+      warmUp: ['3 min: skipping or jogging on the spot, 1 × 8 scapular pull-ups, 10 bodyweight squats'],
+      supersets: [
+        ['pullupC', 'pushup'],
+        ['bulgarianSplitSquat', 'pikePushup'],
+      ],
+      note: 'Busy-day version: pull-ups + push-ups and split squats + pike push-ups, 3 sets each. Same reps and progression as the full session.',
+    },
   },
 };
 
@@ -182,7 +200,7 @@ export const STRENGTH_SESSIONS: Record<'strengthA' | 'strengthB' | 'strengthC', 
 
 const FOOTBALL_WEEK: DayPlanDef[] = [
   { session: 'jog', title: 'Easy jog (treadmill or lit route)', length: '20–40 min', when: 'After school or evening' },
-  { session: 'strengthC', title: 'Strength C: calisthenics full body (garage)', length: '45 min', when: 'As soon as you get home' },
+  { session: 'strengthC', title: 'Strength C: calisthenics full body (garage)', length: '45 min (or 20 min express)', when: 'As soon as you get home' },
   { session: 'restCook', title: 'Rest: steps and cook-up', length: '—', when: '—' },
   { session: 'football', title: 'Football', length: '60 min', when: 'Evening' },
   { session: 'restSteps', title: 'Rest: steps only', length: '—', when: '—' },

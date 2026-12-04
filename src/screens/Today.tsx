@@ -10,6 +10,7 @@ import { diffDays, formatUK, formatUKLong, formatUKShort, nowTime, shortWeekday,
 import { dayPlan, daysLeft, weekIsFestive, weekPlan } from '../lib/schedule';
 import { formatStLb } from '../lib/units';
 import { nextMilestone, sevenDayAverage, targetFor, weeklyStatus } from '../lib/weight';
+import { missedStrengthC } from '../lib/session';
 import { strengthWarnings } from '../lib/workouts';
 
 function QuickWeigh({ date, latest }: { date: string; latest: number | null }) {
@@ -75,6 +76,7 @@ export default function Today({ dateOverride }: { dateOverride?: string | null }
   const warnings = strengthWarnings(workouts);
   const doneToday = workouts.filter((w) => w.date === today && w.status === 'complete');
   const inProgress = workouts.find((w) => w.date === today && w.status === 'in-progress');
+  const missedTue = !inProgress && missedStrengthC(today, football, workouts);
 
   const beforeStart = today < PLAN.startDate;
   const afterEnd = today > PLAN.endDate;
@@ -121,6 +123,17 @@ export default function Today({ dateOverride }: { dateOverride?: string | null }
         </div>
       </Card>
 
+      {missedTue && (
+        <Card className="bg-emerald-50 ring-emerald-200 dark:bg-emerald-950/40 dark:ring-emerald-900">
+          <div className="font-semibold">Missed Tuesday's Strength C?</div>
+          <div className="muted text-sm">Today's a rest day, so it can go here instead. Even the 20-minute express version keeps your progress going.</div>
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            <a className="btn-primary px-2 text-sm" href={`#/log?date=${today}&session=strengthC&variant=express`}>Express (20 min)</a>
+            <a className="btn-secondary px-2 text-sm" href={`#/log?date=${today}&session=strengthC`}>Full (45 min)</a>
+          </div>
+        </Card>
+      )}
+
       {!afterEnd && (
         <Card>
           <div className="mb-1 flex flex-wrap items-center gap-2">
@@ -146,7 +159,20 @@ export default function Today({ dateOverride }: { dateOverride?: string | null }
               ))}
             </ul>
           )}
-          <div className="mt-3 flex gap-2">
+          {plan.session === 'strengthC' && !doneToday.some((w) => w.session === 'strengthC') && !inProgress ? (
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              <a className="btn-primary px-2 text-sm" href={`#/log?date=${today}&session=strengthC`}>
+                Full (45 min)
+              </a>
+              <a className="btn-primary px-2 text-sm" href={`#/log?date=${today}&session=strengthC&variant=express`}>
+                Express (20 min)
+              </a>
+              <a className="btn-secondary col-span-2" href={`#/log?date=${today}`}>
+                Other session
+              </a>
+            </div>
+          ) : (
+            <div className="mt-3 flex gap-2">
             {!plan.isRest && (
               <a className="btn-primary flex-1" href={`#/log?date=${today}&session=${plan.session}`}>
                 {doneToday.some((w) => w.session === plan.session) ? 'Done ✓ · view' : inProgress ? 'Continue session' : 'Start session'}
@@ -156,6 +182,7 @@ export default function Today({ dateOverride }: { dateOverride?: string | null }
               {plan.isRest ? 'Log a session' : 'Other session'}
             </a>
           </div>
+          )}
         </Card>
       )}
 

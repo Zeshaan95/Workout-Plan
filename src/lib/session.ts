@@ -3,7 +3,8 @@
  */
 import { BSS_REPS_SHORT, EXERCISES, PLAN, STRENGTH_SESSIONS, type ExerciseDef, type SessionId, type WeekType } from '../plan';
 import type { ISODate } from './dates';
-import { isPullupTestDay } from './schedule';
+import { addDays } from './dates';
+import { dayPlan, isPullupTestDay, type FootballMap } from './schedule';
 import {
   bodyweightProgression,
   gymProgression,
@@ -20,10 +21,19 @@ export function isStrength(s: SessionId): s is 'strengthA' | 'strengthB' | 'stre
   return s === 'strengthA' || s === 'strengthB' || s === 'strengthC';
 }
 
-/** EXERCISES keys for a session in the order they are performed (supersets interleaved by pair). */
-export function sessionExerciseKeys(session: 'strengthA' | 'strengthB' | 'strengthC', date: ISODate): string[] {
+export type Variant = 'full' | 'express';
+
+/** Superset pairs for a session variant (express uses the shorter list). */
+export function sessionSupersets(session: 'strengthA' | 'strengthB' | 'strengthC', variant: Variant = 'full'): [string, string][] {
   const s = STRENGTH_SESSIONS[session];
-  const keys = s.format === 'supersets' ? s.supersets!.flat() : s.exercises!;
+  if (variant === 'express' && s.express) return s.express.supersets;
+  return s.supersets ?? [];
+}
+
+/** EXERCISES keys for a session in the order they are performed (supersets interleaved by pair). */
+export function sessionExerciseKeys(session: 'strengthA' | 'strengthB' | 'strengthC', date: ISODate, variant: Variant = 'full'): string[] {
+  const s = STRENGTH_SESSIONS[session];
+  const keys = s.format === 'supersets' ? sessionSupersets(session, variant).flat() : s.exercises!;
   return keys.filter((k) => !EXERCISES[k].testDayOnly || isPullupTestDay(date));
 }
 
@@ -38,7 +48,8 @@ export interface Prescription {
   testedMax: { reps: number; date: ISODate | null } | null;
 }
 
-export function prescription(def: ExerciseDef, date: ISODate, weekType: WeekType, logs: WorkoutLog[]): Prescription {
+/** `sets` overrides the plan's set count (express Strength C does 3). */
+export function prescription(def: ExerciseDef, date: ISODate, weekType: WeekType, logs: WorkoutLog[], sets: number = def.sets): Prescription {
   const last = def.kind === 'test' ? null : lastTime(logs, def.id, date);
   const each = def.perSide ? ' each leg' : '';
   let cue = def.cue;
@@ -56,7 +67,7 @@ export function prescription(def: ExerciseDef, date: ISODate, weekType: WeekType
     const lastEntry = last?.entry ?? null;
     const s = gymProgression(def, lastEntry);
     return {
-      text: `${def.sets} × ${def.repMin === def.repMax ? def.repMax : `${def.repMin}–${def.repMax}`}${each}`,
+      text: `${sets} × ${def.repMin === def.repMax ? def.repMax : `${def.repMin}–${def.repMax}`}${each}`,
       aim: def.repMax ?? null,
       cue,
       suggestions: s ? [s] : [],
@@ -69,7 +80,7 @@ export function prescription(def: ExerciseDef, date: ISODate, weekType: WeekType
   const bw = bodyweightProgression(def, last, testedMax, date);
   const range = def.maxMinusOne ? 'max − 1' : def.repMin === def.repMax ? `${def.repMax}` : `${def.repMin}–${def.repMax}`;
   return {
-    text: `${def.sets} × ${range}${each}`,
+    text: `${sets} × ${range}${each}`,
     aim: bw.aim,
     aimBasis: bw.basis,
     cue,
@@ -80,8 +91,9 @@ export function prescription(def: ExerciseDef, date: ISODate, weekType: WeekType
 }
 
 /** A fresh log for a strength session, with sets pre-filled from last time (and +2.5 kg where rule 5 says so). */
-export function buildStrengthLog(session: 'strengthA' | 'strengthB' | 'strengthC', date: ISODate, weekType: WeekType, logs: WorkoutLog[]): WorkoutLog {
-  const entries: ExerciseEntry[] = sessionExerciseKeys(session, date).map((key) => {
+export function buildStrengthLog(session: 'strengthA' | 'strengthB' | 'strengthC', date: ISODate, weekType: WeekType, logs: WorkoutLog[], variant: Variant = 'full'): WorkoutLog {
+  const express = variant === 'express' ? STRENGTH_SESSIONS[session].express : undefined;
+  const entries: ExerciseEntry[] = sessionExerciseKeys(session, date, variant).map((key) => {
     const def = EXERCISES[key];
     const p = prescription(def, date, weekType, logs);
     const lastEntry = p.last?.entry;
@@ -95,7 +107,7 @@ export function buildStrengthLog(session: 'strengthA' | 'strengthB' | 'strengthC
       exerciseId: def.id,
       defKey: key,
       feetRaised: def.id === 'pushup' ? !!lastEntry?.feetRaised : undefined,
-      sets: Array.from({ length: def.sets }, () => ({
+      sets: Array.from({ length: express ? Math.min(def.sets, express.sets) : def.sets }, () => ({
         weightKg: def.kind === 'weighted' ? weight : null,
         reps: null,
         backpackKg: def.kind === 'bodyweight' ? pack : null,
@@ -103,14 +115,41 @@ export function buildStrengthLog(session: 'strengthA' | 'strengthB' | 'strengthC
       })),
     };
   });
-  return { date, session, status: 'in-progress', startedAt: new Date().toISOString(), entries };
+  return { date, session, status: 'in-progress', startedAt: new Date().toISOString(), entries, ...(express ? { variant: 'express' as const } : {}) };
+}
+
+/** Switch a Strength C log between full and express, keeping every set already done. */
+export function switchVariant(log: WorkoutLog, variant: Variant, weekType: WeekType, logs: WorkoutLog[]): WorkoutLog {
+  if (log.session !== 'strengthC') return log;
+  const fresh = buildStrengthLog('strengthC', log.date, weekType, logs, variant);
+  const entries = fresh.entries.map((e) => {
+    const old = log.entries.find((o) => o.defKey === e.defKey);
+    if (!old) return e;
+    const lastDone = old.sets.reduce((n, s, i) => (s.done || s.reps != null ? i + 1 : n), 0);
+    const keep = Math.max(e.sets.length, lastDone);
+    const sets = Array.from({ length: keep }, (_, i) => old.sets[i] ?? e.sets[i] ?? { ...e.sets[0], reps: null, done: false });
+    return { ...old, sets };
+  });
+  // Exercises dropped by express but already started are kept, so nothing logged is lost.
+  const kept = log.entries.filter((o) => !entries.some((e) => e.defKey === o.defKey) && o.sets.some((s) => s.done || s.reps != null));
+  const { variant: _v, ...rest } = log;
+  void _v;
+  return { ...rest, ...(variant === 'express' ? { variant } : {}), entries: [...entries, ...kept] };
+}
+
+/** On a rest day after a missed Tuesday Strength C, suggest doing it today. */
+export function missedStrengthC(date: ISODate, football: FootballMap, logs: WorkoutLog[]): ISODate | null {
+  const today = dayPlan(date, football);
+  const yesterday = addDays(date, -1);
+  if (!today.isRest || dayPlan(yesterday, football).session !== 'strengthC') return null;
+  const done = logs.some((l) => l.session === 'strengthC' && l.status === 'complete' && (l.date === yesterday || l.date === date));
+  return done ? null : yesterday;
 }
 
 /** Superset order for Strength C: [pairIndex, setIndex, entryIndex] steps, alternating A/B. */
 export function supersetSteps(log: WorkoutLog): { pair: number; set: number; entryIndex: number; label: string }[] {
-  const s = STRENGTH_SESSIONS.strengthC;
   const steps: { pair: number; set: number; entryIndex: number; label: string }[] = [];
-  s.supersets!.forEach(([a, b], pair) => {
+  sessionSupersets('strengthC', log.variant ?? 'full').forEach(([a, b], pair) => {
     const ia = log.entries.findIndex((e) => e.defKey === a);
     const ib = log.entries.findIndex((e) => e.defKey === b);
     const n = Math.max(log.entries[ia]?.sets.length ?? 0, log.entries[ib]?.sets.length ?? 0);

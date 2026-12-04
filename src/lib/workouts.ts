@@ -28,6 +28,8 @@ export interface WorkoutLog {
   date: ISODate;
   session: SessionId;
   status: 'in-progress' | 'complete';
+  /** Strength C only: the 20-minute express version. */
+  variant?: 'full' | 'express';
   startedAt?: string;
   completedAt?: string;
   durationMin?: number | null;
@@ -236,7 +238,8 @@ export function strengthSeries(logs: WorkoutLog[]): StrengthSeries[] {
       .filter((v): v is { date: ISODate; value: number } => v.value != null);
     out.push({ exerciseId: id, name: EXERCISES[id].name, metric: 'top-set kg', values });
   }
-  const pull = exerciseHistory(logs.filter((l) => l.status === 'complete'), 'pullup').map((h) => ({
+  // Express sessions do 3 pull-up sets instead of 4, so their totals aren't comparable: leave them out of rule 7.
+  const pull = exerciseHistory(logs.filter((l) => l.status === 'complete' && l.variant !== 'express'), 'pullup').map((h) => ({
     date: h.date,
     value: totalReps(h.entry),
   }));

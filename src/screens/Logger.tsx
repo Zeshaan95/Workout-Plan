@@ -6,7 +6,7 @@ import { useFootball, useToday, useWorkouts } from '../hooks';
 import { EXERCISES, SESSION_LABELS, STRENGTH_SESSIONS, type ExerciseDef, type SessionId } from '../plan';
 import { formatUK, formatUKShort, weekdayName } from '../lib/dates';
 import { dayPlan, jogTarget, weekNumber } from '../lib/schedule';
-import { buildStrengthLog, isStrength, prescription, supersetSteps, type Prescription } from '../lib/session';
+import { buildStrengthLog, isStrength, prescription, sessionSupersets, supersetSteps, switchVariant, type Prescription, type Variant } from '../lib/session';
 import { completedSets, type ExerciseEntry, type SetLog, type WorkoutLog } from '../lib/workouts';
 
 const ALL_SESSIONS: SessionId[] = ['strengthA', 'strengthB', 'strengthC', 'jog', 'football', 'walk'];
@@ -159,7 +159,7 @@ function CardioForm({ log, onChange, session, date }: { log: WorkoutLog; onChang
   );
 }
 
-export default function Logger({ date: dateParam, session: sessionParam }: { date?: string | null; session?: string | null }) {
+export default function Logger({ date: dateParam, session: sessionParam, variant: variantParam }: { date?: string | null; session?: string | null; variant?: string | null }) {
   const today = useToday();
   const date = dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam) ? dateParam : today;
   const football = useFootball();
@@ -189,7 +189,7 @@ export default function Logger({ date: dateParam, session: sessionParam }: { dat
       }
       const all = await db.workouts.toArray();
       const fresh: WorkoutLog = isStrength(session)
-        ? buildStrengthLog(session, date, plan.weekType, all)
+        ? buildStrengthLog(session, date, plan.weekType, all, session === 'strengthC' && variantParam === 'express' ? 'express' : 'full')
         : { date, session, status: 'in-progress', startedAt: new Date().toISOString(), entries: [] };
       if (!cancel) setLog(fresh);
     })();
@@ -248,7 +248,8 @@ export default function Logger({ date: dateParam, session: sessionParam }: { dat
 
   const strength = session && isStrength(session) ? STRENGTH_SESSIONS[session] : null;
   const defFor = (e: ExerciseEntry) => EXERCISES[e.defKey ?? e.exerciseId] ?? Object.values(EXERCISES).find((d) => d.id === e.exerciseId)!;
-  const presFor = (e: ExerciseEntry) => prescription(defFor(e), date, plan.weekType, history);
+  const expressSets = log?.variant === 'express' ? strength?.express?.sets : undefined;
+  const presFor = (e: ExerciseEntry) => prescription(defFor(e), date, plan.weekType, history, expressSets ? Math.min(expressSets, defFor(e).sets) : undefined);
 
   // Next undone superset step, for highlighting.
   const steps = log && session === 'strengthC' ? supersetSteps(log) : [];
@@ -275,13 +276,39 @@ export default function Logger({ date: dateParam, session: sessionParam }: { dat
       {session && plan.session !== session && !plan.isRest && <p className="muted text-sm">Planned today: {plan.title}</p>}
       {plan.isTestDay && session === 'strengthB' && <Card className="bg-sky-50 ring-sky-200 dark:bg-sky-950/40 dark:ring-sky-900"><b>Pull-up test day.</b> Do the max test first, before any other sets. Strict reps only.</Card>}
 
+      {log && session === 'strengthC' && strength?.express && (
+        <div>
+          <div className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
+            {(
+              [
+                ['full', 'Full', '45 min'],
+                ['express', 'Express', strength.express.length],
+              ] as [Variant, string, string][]
+            ).map(([v, label, len]) => {
+              const active = (log.variant ?? 'full') === v;
+              return (
+                <button
+                  key={v}
+                  onClick={() => !active && persist(switchVariant(log, v, plan.weekType, history))}
+                  className={`rounded-lg py-2 text-sm font-semibold ${active ? 'bg-white shadow dark:bg-slate-900' : 'muted'}`}
+                  aria-pressed={active}
+                >
+                  {label} <span className="font-normal">· {len}</span>
+                </button>
+              );
+            })}
+          </div>
+          {log.variant === 'express' && <p className="muted mt-1.5 text-xs">{strength.express.note}</p>}
+        </div>
+      )}
+
       {strength && (
         <details className="card">
           <summary className="cursor-pointer font-semibold">
             Warm-up & rules · {strength.location}
           </summary>
           <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">
-            {strength.warmUp.map((w) => <li key={w}>{w}</li>)}
+            {(log?.variant === 'express' && strength.express ? strength.express.warmUp : strength.warmUp).map((w) => <li key={w}>{w}</li>)}
           </ul>
           <ul className="muted mt-2 list-disc space-y-1 pl-5 text-sm">
             {[...strength.rules, ...(strength.progression ?? [])].map((r) => <li key={r}>{r}</li>)}
@@ -323,7 +350,7 @@ export default function Logger({ date: dateParam, session: sessionParam }: { dat
         })}
 
       {log && strength?.format === 'supersets' &&
-        strength.supersets!.map(([a, b], pair) => {
+        sessionSupersets('strengthC', log.variant ?? 'full').map(([a, b], pair) => {
           const ia = log.entries.findIndex((e) => e.defKey === a);
           const ib = log.entries.findIndex((e) => e.defKey === b);
           const pairSteps = steps.filter((s) => s.pair === pair);

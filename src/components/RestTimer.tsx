@@ -1,29 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
+import { playChime, unlockAudio } from '../lib/chime';
 
 export interface TimerState {
   endAt: number;
   total: number;
   label: string;
-}
-
-export function beep() {
-  try {
-    const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    const ctx = new Ctx();
-    [0, 0.25, 0.5].forEach((t) => {
-      const o = ctx.createOscillator();
-      const g = ctx.createGain();
-      o.frequency.value = 880;
-      g.gain.setValueAtTime(0.2, ctx.currentTime + t);
-      g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + t + 0.2);
-      o.connect(g).connect(ctx.destination);
-      o.start(ctx.currentTime + t);
-      o.stop(ctx.currentTime + t + 0.2);
-    });
-  } catch {
-    /* audio unavailable */
-  }
-  navigator.vibrate?.([200, 100, 200]);
 }
 
 /** Rest timer bar. Uses an end timestamp so it stays right if the phone locks. */
@@ -41,7 +22,7 @@ export default function RestTimer({ timer, onChange }: { timer: TimerState | nul
   useEffect(() => {
     if (timer && left <= 0 && beeped.current !== timer.endAt) {
       beeped.current = timer.endAt;
-      beep();
+      void playChime();
     }
   }, [left, timer]);
 
@@ -62,10 +43,10 @@ export default function RestTimer({ timer, onChange }: { timer: TimerState | nul
             <div className="truncate text-xs opacity-75">{done ? 'Rest done: next set' : `Rest · ${timer.label}`}</div>
             <div className="text-3xl font-bold tabular-nums leading-none">{mmss}</div>
           </div>
-          <button className="h-12 w-12 rounded-xl bg-white/15 text-sm font-semibold active:bg-white/25" onClick={() => onChange({ ...timer, endAt: timer.endAt - 15000 })}>
+          <button className="h-12 w-12 rounded-xl bg-white/15 text-sm font-semibold active:bg-white/25" onClick={() => (unlockAudio(), onChange({ ...timer, endAt: timer.endAt - 15000 }))}>
             −15
           </button>
-          <button className="h-12 w-12 rounded-xl bg-white/15 text-sm font-semibold active:bg-white/25" onClick={() => onChange({ ...timer, endAt: Math.max(timer.endAt, Date.now()) + 15000, total: timer.total + 15 })}>
+          <button className="h-12 w-12 rounded-xl bg-white/15 text-sm font-semibold active:bg-white/25" onClick={() => (unlockAudio(), onChange({ ...timer, endAt: Math.max(timer.endAt, Date.now()) + 15000, total: timer.total + 15 }))}>
             +15
           </button>
           <button className="h-12 w-12 rounded-xl bg-white/15 text-lg active:bg-white/25" aria-label="Stop timer" onClick={() => onChange(null)}>

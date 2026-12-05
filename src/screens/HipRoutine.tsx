@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { beep } from '../components/RestTimer';
+import { useEffect, useMemo, useState } from 'react';
+import { playChime, unlockAudio } from '../lib/chime';
+import { useWakeLock } from '../lib/wakeLock';
 import { Card, Page } from '../components/ui';
 import { db } from '../db';
 import { useToday } from '../hooks';
@@ -19,7 +20,6 @@ export default function HipRoutine({ version }: { version?: string | null }) {
   const [endAt, setEndAt] = useState(0);
   const [pausedLeft, setPausedLeft] = useState<number | null>(null);
   const [now, setNow] = useState(Date.now());
-  const wake = useRef<{ release: () => Promise<void> } | null>(null);
   const step = steps[idx];
 
   useEffect(() => {
@@ -27,18 +27,10 @@ export default function HipRoutine({ version }: { version?: string | null }) {
     return () => clearInterval(t);
   }, []);
 
-  // Keep the screen on while the routine runs (iOS 16.4+).
-  useEffect(() => {
-    const nav = navigator as Navigator & { wakeLock?: { request: (t: 'screen') => Promise<{ release: () => Promise<void> }> } };
-    if ((phase === 'ready' || phase === 'work') && !wake.current) nav.wakeLock?.request('screen').then((w) => (wake.current = w)).catch(() => {});
-    if ((phase === 'done' || phase === 'intro') && wake.current) {
-      wake.current.release().catch(() => {});
-      wake.current = null;
-    }
-  }, [phase]);
-  useEffect(() => () => void wake.current?.release().catch(() => {}), []);
+  useWakeLock(phase === 'ready' || phase === 'work');
 
   const startStep = (i: number) => {
+    unlockAudio();
     setIdx(i);
     setPhase('ready');
     setPausedLeft(null);
@@ -47,7 +39,7 @@ export default function HipRoutine({ version }: { version?: string | null }) {
 
   const finish = async () => {
     setPhase('done');
-    beep();
+    void playChime();
     const h = await db.habits.get(today);
     await db.habits.put({ ...(h ?? { date: today }), date: today, hips: true });
   };
@@ -60,7 +52,7 @@ export default function HipRoutine({ version }: { version?: string | null }) {
   useEffect(() => {
     if (pausedLeft != null || left > 0) return;
     if (phase === 'ready') {
-      beep();
+      void playChime();
       if (step.seconds) {
         setPhase('work');
         setEndAt(Date.now() + step.seconds * 1000);

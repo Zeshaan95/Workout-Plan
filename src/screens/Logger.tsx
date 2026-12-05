@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import RestTimer, { type TimerState } from '../components/RestTimer';
+import { unlockAudio } from '../lib/chime';
+import { useWakeLock } from '../lib/wakeLock';
 import { Badge, Card, NumInput, Page } from '../components/ui';
 import { db } from '../db';
 import { useFootball, useToday, useWorkouts } from '../hooks';
@@ -172,6 +174,8 @@ export default function Logger({ date: dateParam, session: sessionParam, variant
   // Ignore a stale log from the previous date/session during the render before the load effect runs.
   const log = logState && logState.date === date && logState.session === session ? logState : null;
   const [timer, setTimer] = useState<TimerState | null>(null);
+  // Keep the screen on during rest so the timer and chime keep running.
+  useWakeLock(timer != null);
   const idRef = useRef<number | undefined>(undefined);
 
   useEffect(() => {
@@ -221,6 +225,7 @@ export default function Logger({ date: dateParam, session: sessionParam, variant
 
   const markSet = (i: number, si: number, aim: number | null, restSec: number, label: string) => {
     if (!log) return;
+    unlockAudio(); // from the tap, so the chime can play when rest ends (also in silent mode)
     const e = log.entries[i];
     const sets = e.sets.slice();
     sets[si] = { ...sets[si], reps: sets[si].reps ?? aim, done: true };

@@ -94,7 +94,8 @@ const units = {
 // Exercises
 // ---------------------------------------------------------------------------
 
-const COMPOUND_REST = { restSec: 150, restLabel: '2–3 min' };
+/** Compound lifts and Strength B pull-ups: 3–5 min (timer defaults to 4, adjust with ±15 s). */
+const COMPOUND_REST = { restSec: 240, restLabel: '3–5 min' };
 const ACCESSORY_REST = { restSec: 75, restLabel: '60–90 s' };
 
 export const EXERCISES: Record<string, ExerciseDef> = {
@@ -107,7 +108,7 @@ export const EXERCISES: Record<string, ExerciseDef> = {
 
   // Strength B — upper body (gym)
   pullupTest: { id: 'pullupTest', name: 'Pull-up max test', kind: 'test', sets: 1, testDayOnly: true, restSec: 180, restLabel: 'Rest well before working sets', cue: 'Test day: do this first, strict reps only' },
-  pullup: { id: 'pullup', name: 'Pull-ups', kind: 'bodyweight', sets: 4, maxMinusOne: true, ...ACCESSORY_REST, backpackAfter: 12, cue: 'Max minus one (latest tested max − 1) per set' },
+  pullup: { id: 'pullup', name: 'Pull-ups', kind: 'bodyweight', sets: 4, maxMinusOne: true, ...COMPOUND_REST, backpackAfter: 12, cue: 'Max minus one (latest tested max − 1) per set' },
   dbBench: { id: 'dbBench', name: 'Dumbbell bench press', kind: 'weighted', compound: true, sets: 3, repMin: 8, repMax: 10, ...COMPOUND_REST, cue: 'Stop 1–2 reps short of failure' },
   ohp: { id: 'ohp', name: 'Overhead press (barbell or dumbbell)', kind: 'weighted', compound: true, sets: 3, repMin: 6, repMax: 10, ...COMPOUND_REST, cue: 'Stop 1–2 reps short of failure' },
   cableRow: { id: 'cableRow', name: 'Seated cable row', kind: 'weighted', sets: 3, repMin: 10, repMax: 12, ...ACCESSORY_REST, cue: '1 rep short of failure' },
@@ -132,7 +133,7 @@ export const BSS_REPS_SHORT: Record<WeekType, number> = { football: 2, noFootbal
 const GYM_RULES = [
   'Warm-up (8 min): 5 min bike or rower, then 2 lighter warm-up sets of the first lift',
   'Compound lifts: stop 1–2 reps short of failure · accessories: 1 rep short',
-  'Rest 2–3 min on compound lifts, 60–90 s on accessories',
+  'Rest 3–5 min on compound lifts and pull-ups, 60–90 s on accessories',
 ];
 
 export const STRENGTH_SESSIONS: Record<'strengthA' | 'strengthB' | 'strengthC', StrengthSession> = {
@@ -204,8 +205,8 @@ const FOOTBALL_WEEK: DayPlanDef[] = [
   { session: 'restCook', title: 'Rest: steps and cook-up', length: '—', when: '—' },
   { session: 'football', title: 'Football', length: '60 min', when: 'Evening' },
   { session: 'restSteps', title: 'Rest: steps only', length: '—', when: '—' },
-  { session: 'strengthA', title: 'Strength A: lower body (gym)', length: '55–60 min', when: 'Morning, 08:00–10:00' },
-  { session: 'strengthB', title: 'Strength B: upper body (gym), then weekly review and cook-up', length: '55–60 min', when: 'Morning, 08:00–10:00' },
+  { session: 'strengthA', title: 'Strength A: lower body (gym)', length: '65–75 min', when: 'Morning, 08:00–10:00' },
+  { session: 'strengthB', title: 'Strength B: upper body (gym), then weekly review and cook-up', length: '65–75 min', when: 'Morning, 08:00–10:00' },
 ];
 
 const NO_FOOTBALL_WEEK: DayPlanDef[] = FOOTBALL_WEEK.map((d, i) => {

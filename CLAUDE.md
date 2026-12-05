@@ -25,6 +25,13 @@ A personal, mobile-first, offline PWA for a 12-week fat-loss plan. You use it on
   - Festive fortnight, 19 Dec – 1 Jan: weekday jog, Strength C and walk move to 10:00–11:30. Football's time is fixed.
 - **Express Strength C** (`STRENGTH_SESSIONS.strengthC.express`): a 20-minute busy-day version with superset 1 (pull-ups + push-ups) and superset 2 (Bulgarian split squats + pike push-ups), 3 sets each, short warm-up. Chosen per session (`WorkoutLog.variant`); switching keeps sets already done (`switchVariant`). Same aims and progression; express pull-up totals are left out of rule 7. A missed Tuesday Strength C is offered on Wednesday's Today screen (`missedStrengthC`).
 - **Hip mobility** (`HIP_ROUTINES` in `src/plan.ts`, player `src/screens/HipRoutine.tsx`, steps `src/lib/hips.ts`): a daily low-intensity routine for tight hips, not a hard session. It comes in two versions: the full routine (about 8 min) and a 3-minute desk reset for school days. The guided player runs get-ready, hold or reps, then the next step, with beeps and a screen wake lock. Finishing ticks the `hips` habit, which counts in weekly adherence.
+- **Rest periods:**
+  - Compound lifts (back squat, RDL, dumbbell bench, overhead press) and Strength B pull-ups rest 3–5 min. The timer defaults to 4 min, adjustable ±15 s. This was changed from 2–3 min at the user's request.
+  - Accessories rest 60–90 s. Strength C supersets keep 60–90 s between alternating sets.
+- **Rest-timer chime** (`src/lib/chime.ts`):
+  - `unlockAudio()` runs on each set tap. It sets `navigator.audioSession.type = 'playback'` (Safari 16.4+), or uses a silent `<audio>` play on older iOS, so the chime sounds with the silent switch on.
+  - `playChime()` plays a two-note bell when rest ends. The audio context is suspended between chimes, so music is only interrupted while the chime plays.
+  - `useWakeLock` (`src/lib/wakeLock.ts`) keeps the screen on during rest and the hip routine.
 - **Jog progression:** 20–25 min in weeks 1–2, then +5 min each fortnight, capped at 35–40 min.
 - **Daily targets:**
   - 1,900 kcal (floor 1,750)

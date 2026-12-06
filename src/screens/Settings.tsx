@@ -7,6 +7,7 @@ import { exportAll, importAll, resetAll } from '../lib/backup';
 import { liftsCSV, weighInsCSV } from '../lib/csv';
 import { todayISO } from '../lib/dates';
 import { bmi } from '../lib/weight';
+import { playChime, unlockAudio } from '../lib/chime';
 
 /** Save a file: share sheet on iPhone where supported, otherwise a normal download. */
 async function saveFile(name: string, text: string, type: string) {
@@ -124,6 +125,32 @@ export default function Settings() {
           label="Online food search and barcode lookup"
           sub="Uses Open Food Facts (free, no account). Only your search words or barcode are sent; nothing about you. Foods you use are saved on this phone for offline use."
         />
+      </Card>
+
+      <Card>
+        <h2 className="h2 mb-1">Rest timer chime</h2>
+        <p className="muted mb-3 text-sm">iPhones let a web app either play over your music or ring on silent, not both.</p>
+        <div className="grid gap-2">
+          {(
+            [
+              ['mix', 'Play over my music', 'Music keeps playing. The silent switch mutes the chime, so keep your ringer on at the gym.'],
+              ['silent', 'Ring even on silent', 'Chimes with the silent switch on, but iOS pauses your music each time. Best when training without music.'],
+            ] as const
+          ).map(([v, title, sub]) => (
+            <button
+              key={v}
+              onClick={() => update({ chimeMode: v })}
+              className={`rounded-xl p-3 text-left ring-1 ${(s.chimeMode ?? 'mix') === v ? 'bg-emerald-50 ring-2 ring-emerald-500 dark:bg-emerald-950/40' : 'ring-slate-200 dark:ring-slate-700'}`}
+              aria-pressed={(s.chimeMode ?? 'mix') === v}
+            >
+              <span className="block font-semibold">{title}</span>
+              <span className="muted block text-sm">{sub}</span>
+            </button>
+          ))}
+          <button className="btn-secondary" onClick={() => { unlockAudio(); void playChime(); }}>
+            ▶ Test chime
+          </button>
+        </div>
       </Card>
 
       <ApiKeyCard value={s.anthropicApiKey ?? ''} onSave={(k) => update({ anthropicApiKey: k })} />

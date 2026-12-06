@@ -62,6 +62,8 @@ export interface Settings {
   onlineFoodSearch?: boolean;
   /** The user's own Anthropic API key for photo logging. Stays on this device; never exported. */
   anthropicApiKey?: string;
+  /** Rest chime: 'mix' plays over music (muted by the silent switch); 'silent' rings on silent but pauses music. */
+  chimeMode?: 'mix' | 'silent';
 }
 
 export class HubDB extends Dexie {

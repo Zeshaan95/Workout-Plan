@@ -38,14 +38,42 @@ describe('chime', () => {
     return { FakeCtx, started };
   }
 
-  it('switches the audio session to playback so it sounds in silent mode', async () => {
+  it('by default mixes with music: ambient session, no media element (so Spotify keeps playing)', async () => {
     const { FakeCtx } = fakeAudio();
-    const nav = { audioSession: { type: 'auto' }, vibrate: vi.fn() };
+    const nav = { audioSession: { type: 'auto' } };
+    const AudioEl = vi.fn(() => ({ play: vi.fn(async () => {}) }));
     vi.stubGlobal('navigator', nav);
     vi.stubGlobal('window', { AudioContext: FakeCtx });
+    vi.stubGlobal('Audio', AudioEl);
+    const { unlockAudio, getChimeMode } = await import('./chime');
+    expect(getChimeMode()).toBe('mix');
+    unlockAudio();
+    expect(nav.audioSession.type).toBe('ambient');
+    expect(AudioEl).not.toHaveBeenCalled();
+  });
+
+  it('older iOS without audioSession never plays a media element in mix mode', async () => {
+    const { FakeCtx } = fakeAudio();
+    const AudioEl = vi.fn(() => ({ play: vi.fn(async () => {}) }));
+    vi.stubGlobal('navigator', {});
+    vi.stubGlobal('window', { AudioContext: FakeCtx });
+    vi.stubGlobal('Audio', AudioEl);
     const { unlockAudio } = await import('./chime');
     unlockAudio();
+    expect(AudioEl).not.toHaveBeenCalled();
+  });
+
+  it('"ring on silent" uses the playback session (and the media-element fallback on older iOS)', async () => {
+    const { FakeCtx } = fakeAudio();
+    const nav = { audioSession: { type: 'auto' } };
+    vi.stubGlobal('navigator', nav);
+    vi.stubGlobal('window', { AudioContext: FakeCtx });
+    const chime = await import('./chime');
+    chime.setChimeMode('silent');
+    chime.unlockAudio();
     expect(nav.audioSession.type).toBe('playback');
+    chime.setChimeMode('mix');
+    expect(nav.audioSession.type).toBe('ambient');
   });
 
   it('resumes the context and plays a two-note bell twice', async () => {

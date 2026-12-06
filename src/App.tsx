@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { db, seedIfEmpty } from './db';
 import { useSettings } from './hooks';
+import { setChimeMode } from './lib/chime';
 import { go, useRoute } from './router';
 import CatchUp from './screens/CatchUp';
 import CheckIn from './screens/CheckIn';
@@ -30,6 +31,12 @@ const TABS = [
 
 const MORE_PATHS = ['/hips', '/more', '/checkin', '/habits', '/audit', '/settings', '/plan', '/catchup'];
 
+/** Apply the chime mode from Settings. */
+function useChimeMode() {
+  const { chimeMode } = useSettings();
+  useEffect(() => setChimeMode(chimeMode ?? 'mix'), [chimeMode]);
+}
+
 function useTheme() {
   const { theme } = useSettings();
   useEffect(() => {
@@ -48,6 +55,7 @@ export default function App() {
   const route = useRoute();
   const [ready, setReady] = useState(false);
   useTheme();
+  useChimeMode();
 
   useEffect(() => {
     (async () => {

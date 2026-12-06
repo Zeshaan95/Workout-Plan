@@ -28,9 +28,11 @@ A personal, mobile-first, offline PWA for a 12-week fat-loss plan. You use it on
 - **Rest periods:**
   - Compound lifts (back squat, RDL, dumbbell bench, overhead press) and Strength B pull-ups rest 3–5 min. The timer defaults to 4 min, adjustable ±15 s. This was changed from 2–3 min at the user's request.
   - Accessories rest 60–90 s. Strength C supersets keep 60–90 s between alternating sets.
-- **Rest-timer chime** (`src/lib/chime.ts`):
-  - `unlockAudio()` runs on each set tap. It sets `navigator.audioSession.type = 'playback'` (Safari 16.4+), or uses a silent `<audio>` play on older iOS, so the chime sounds with the silent switch on.
-  - `playChime()` plays a two-note bell when rest ends. The audio context is suspended between chimes, so music is only interrupted while the chime plays.
+- **Rest-timer chime** (`src/lib/chime.ts`): iOS lets a web app either mix with other audio or ring on silent, not both. `settings.chimeMode` picks one:
+  - `'mix'` is the default. It sets `navigator.audioSession.type = 'ambient'`: the chime plays over music without pausing it, but the silent switch mutes it.
+  - `'silent'` sets the session to `'playback'`, with a silent `<audio>` play as the fallback on older iOS. It rings on silent, but iOS pauses other audio.
+  - Never play a media element or use `'playback'` in `'mix'` mode, because that is what paused the user's music.
+  - `unlockAudio()` runs on each set tap. `playChime()` plays a two-note bell when rest ends. The context is suspended between chimes.
   - `useWakeLock` (`src/lib/wakeLock.ts`) keeps the screen on during rest and the hip routine.
 - **Jog progression:** 20–25 min in weeks 1–2, then +5 min each fortnight, capped at 35–40 min.
 - **Daily targets:**

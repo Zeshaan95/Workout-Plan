@@ -1,14 +1,27 @@
 /**
- * Rest-timer chime that also sounds with the iPhone's silent switch on.
+ * Rest-timer chime.
  *
- * - iOS mutes Web Audio in silent mode unless the page's audio session is "playback"
- *   (Safari 16.4+: navigator.audioSession). Older iOS: playing an HTML <audio> element
- *   once, from a tap, moves the page into the playback category.
- * - iOS only lets audio start from a tap, so `unlockAudio()` runs on every set tick;
- *   the chime itself plays later from the timer.
- * - Between chimes the audio context is suspended, so music is only interrupted while
- *   the chime is actually playing.
+ * iOS lets a web app do one of two things, not both:
+ * - 'mix' (default): the page's audio session is "ambient". The chime plays over your music and
+ *   never pauses it, but the silent switch mutes it.
+ * - 'silent': the session is "playback" (Safari 16.4+; a silent <audio> play on older iOS). The chime
+ *   sounds with the silent switch on, but iOS pauses other audio such as Spotify.
+ *
+ * iOS only lets audio start from a tap, so `unlockAudio()` runs on every set tick; the chime plays
+ * later from the timer. Between chimes the audio context is suspended.
  */
+
+export type ChimeMode = 'mix' | 'silent';
+let mode: ChimeMode = 'mix';
+
+export function setChimeMode(m: ChimeMode): void {
+  mode = m;
+  applySession();
+}
+
+export function getChimeMode(): ChimeMode {
+  return mode;
+}
 
 type AudioSessionNav = Navigator & { audioSession?: { type: string } };
 
@@ -51,15 +64,22 @@ function getCtx(): AudioContext | null {
   return ctx;
 }
 
-/** Call from a tap (set ticked, routine started). Prepares audio so a later chime can play, even in silent mode. */
-export function unlockAudio(): void {
+function applySession() {
   const nav = navigator as AudioSessionNav;
   try {
-    if (nav.audioSession) nav.audioSession.type = 'playback';
+    if (nav.audioSession) nav.audioSession.type = mode === 'silent' ? 'playback' : 'ambient';
   } catch {
     /* not supported */
   }
-  if (!nav.audioSession) {
+}
+
+/** Call from a tap (set ticked, routine started). Prepares audio so a later chime can play. */
+export function unlockAudio(): void {
+  const nav = navigator as AudioSessionNav;
+  applySession();
+  // Older iOS without audioSession: a media-element play moves the page to the playback category
+  // (rings on silent, but pauses music), so only do it in 'silent' mode.
+  if (mode === 'silent' && !nav.audioSession) {
     // Older iOS: one silent media-element play switches the page to the playback category.
     try {
       silentEl ??= Object.assign(new Audio(silentWav()), { playsInline: true });

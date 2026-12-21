@@ -40,16 +40,6 @@ export function weekTypeFor(week: number | null, football: FootballMap): WeekTyp
   return football[week] === false ? 'noFootball' : 'football';
 }
 
-/** Jog target in minutes for a plan week: +5 min every fortnight, capped. */
-export function jogTarget(week: number): { min: number; max: number } {
-  const j = PLAN.jog;
-  const steps = Math.floor((Math.max(week, 1) - 1) / j.everyWeeks);
-  return {
-    min: Math.min(j.startMin + steps * j.stepMin, j.capMin),
-    max: Math.min(j.startMax + steps * j.stepMin, j.capMax),
-  };
-}
-
 export interface DayPlan extends DayPlanDef {
   date: ISODate;
   week: number | null;
@@ -72,17 +62,11 @@ export function dayPlan(date: ISODate, football: FootballMap = {}): DayPlan {
   const testDay = isPullupTestDay(date) && base.session === 'strengthB';
   const notes = [...(base.notes ?? [])];
   let when = base.when;
-  let length = base.length;
+  const length = base.length;
 
   if (festive && dow <= 4 && PLAN.festive.movableSessions.includes(base.session)) {
     when = PLAN.festive.weekdayTime;
-    notes.push('Festive fortnight: weekday sessions move to 10:00–11:30');
-  }
-  if (base.session === 'jog' && week != null) {
-    const t = jogTarget(week);
-    length = `${t.min}–${t.max} min`;
-    if (week <= PLAN.jog.everyWeeks) notes.push(PLAN.jog.startNote);
-    notes.push(`Jog progression: aim for ${t.min}–${t.max} min this week (cap 35–40 min)`);
+    notes.push('Festive fortnight: the garage bonus moves to 10:00–11:30');
   }
   if (testDay) {
     notes.unshift(`Pull-up max test today: do it first, before any other sets, strict reps only (previous best ${PLAN.previousPullupBest})`);

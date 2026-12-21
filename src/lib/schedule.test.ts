@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { addDays, weekdayIndex } from './dates';
-import { dayPlan, isWaistSunday, jogTarget, weekNumber, weekPlan, weekStart, weekSunday, weekTypeFor } from './schedule';
+import { dayPlan, isWaistSunday, weekNumber, weekPlan, weekStart, weekSunday, weekTypeFor } from './schedule';
 
 describe('week numbers', () => {
   it('runs Monday 9 Nov 2026 to Sunday 31 Jan 2027 as weeks 1–12', () => {
@@ -22,15 +22,15 @@ describe('week numbers', () => {
 });
 
 describe('session for a date', () => {
-  it('football week pattern', () => {
+  it('football week pattern: no jog, garage bonus Tuesday, full body at the weekend', () => {
     const s = weekPlan(1).map((d) => d.session);
-    expect(s).toEqual(['jog', 'strengthC', 'restCook', 'football', 'restSteps', 'strengthA', 'strengthB']);
+    expect(s).toEqual(['restSteps', 'strengthC', 'restCook', 'football', 'restSteps', 'strengthA', 'strengthB']);
+    expect(weekPlan(1)[5].title).toBe('Full body A (gym)');
+    expect(weekPlan(1)[1].length).toBe('25 min');
   });
-  it('no-football week swaps Thursday for the incline walk and tightens Tuesday split squats', () => {
+  it('no-football week makes Thursday a steps day', () => {
     const wk = weekPlan(3, { 3: false });
-    expect(wk.map((d) => d.session)).toEqual(['jog', 'strengthC', 'restCook', 'walk', 'restSteps', 'strengthA', 'strengthB']);
-    expect(wk[3].length).toBe('50–60 min');
-    expect(wk[1].notes.join(' ')).toMatch(/1 rep short/);
+    expect(wk.map((d) => d.session)).toEqual(['restSteps', 'strengthC', 'restCook', 'restSteps', 'restSteps', 'strengthA', 'strengthB']);
     expect(wk.every((d) => d.weekType === 'noFootball')).toBe(true);
     // Other weeks are unaffected
     expect(dayPlan('2026-12-03', { 3: false }).session).toBe('football');
@@ -58,32 +58,22 @@ describe('session for a date', () => {
     expect(dayPlan('2026-12-19').isFestive).toBe(true);
     expect(dayPlan('2027-01-01').isFestive).toBe(true);
     expect(dayPlan('2027-01-02').isFestive).toBe(false);
-    expect(dayPlan('2026-12-21').when).toBe('10:00–11:30'); // Mon jog
-    expect(dayPlan('2026-12-22').when).toBe('10:00–11:30'); // Tue strength C
+    expect(dayPlan('2026-12-21').session).toBe('restSteps'); // Mon: steps
+    expect(dayPlan('2026-12-22').when).toBe('10:00–11:30'); // Tue garage bonus
     expect(dayPlan('2026-12-19').when).toBe('Morning, 08:00–10:00'); // Sat
     expect(dayPlan('2026-12-24').session).toBe('football');
     expect(dayPlan('2026-12-24').when).toBe('Evening');
-    expect(dayPlan('2026-12-24', { 7: false }).session).toBe('walk');
-    expect(dayPlan('2026-12-24', { 7: false }).when).toBe('10:00–11:30');
-    expect(dayPlan('2027-01-11').when).toBe('After school or evening');
+    expect(dayPlan('2026-12-24', { 7: false }).session).toBe('restSteps');
+    expect(dayPlan('2027-01-12').when).toBe('After school (or Wednesday if missed)');
   });
   it('gives a valid week and session for every day of the plan', () => {
     for (let d = '2026-11-09'; d <= '2027-01-31'; d = addDays(d, 1)) {
       const p = dayPlan(d, { 2: false, 7: false, 8: false });
       expect(p.week).toBeGreaterThanOrEqual(1);
       expect(p.week).toBeLessThanOrEqual(12);
-      if (weekdayIndex(d) === 3) expect(['football', 'walk']).toContain(p.session);
+      if (weekdayIndex(d) === 3) expect(['football', 'restSteps']).toContain(p.session);
       if (weekdayIndex(d) === 6) expect(p.session).toBe('strengthB');
     }
-  });
-  it('jog progression adds about 5 min a fortnight up to 35–40', () => {
-    expect(jogTarget(1)).toEqual({ min: 20, max: 25 });
-    expect(jogTarget(2)).toEqual({ min: 20, max: 25 });
-    expect(jogTarget(3)).toEqual({ min: 25, max: 30 });
-    expect(jogTarget(5)).toEqual({ min: 30, max: 35 });
-    expect(jogTarget(7)).toEqual({ min: 35, max: 40 });
-    expect(jogTarget(12)).toEqual({ min: 35, max: 40 });
-    expect(dayPlan('2026-11-23').length).toBe('25–30 min');
   });
   it('waist Sundays: week 1 start then every other Sunday from 22 Nov', () => {
     expect(isWaistSunday('2026-11-09')).toBe(true);

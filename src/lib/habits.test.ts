@@ -17,8 +17,8 @@ describe('habits', () => {
       { date: '2026-11-09', kcal: 1900, protein: 170, steps: 12000, waterL: 3, sleepH: 8, creatine: true, sessionDone: true },
       { date: '2026-11-10', kcal: 1900, protein: 170, steps: 12000, waterL: 3, sleepH: 8, creatine: true, sessionDone: false },
     ];
-    // Mon (8 applicable) + Tue (8) + Wed rest day (7) = 23; met 7 + 6 + 0 = 13 (no hip routine logged)
+    // Mon rest day (7 applicable) + Tue (8) + Wed rest day (7) = 22; met 6 + 6 + 0 = 12 (no hip routine logged)
     const a = weeklyAdherence('2026-11-09', '2026-11-11', habits, t, {});
-    expect(a).toEqual({ met: 13, possible: 23, pct: 57 });
+    expect(a).toEqual({ met: 12, possible: 22, pct: 55 });
   });
 });

@@ -15,7 +15,7 @@ import {
 } from 'recharts';
 import { Card, Page } from '../components/ui';
 import { useDaily, useToday, useWorkouts } from '../hooks';
-import { BODYWEIGHT_MOVES, GYM_LIFTS, PLAN, exerciseName } from '../plan';
+import { BODYWEIGHT_MOVES, GYM_LIFTS, PLAN, RETIRED_MOVES, exerciseName } from '../plan';
 import { liftChartData, repChartData, weightChartData } from '../lib/charts';
 import { formatUK, formatUKShort, fromUTC, toUTC } from '../lib/dates';
 import { formatStLb } from '../lib/units';
@@ -71,6 +71,8 @@ export default function Progress() {
   const projection = projectMilestones(daily, today);
   const [lift, setLift] = useState(GYM_LIFTS[0]);
   const [move, setMove] = useState(BODYWEIGHT_MOVES[0]);
+  // Exercises dropped from the plan still chart if you logged them before.
+  const bodyweightOptions = [...BODYWEIGHT_MOVES, ...RETIRED_MOVES.filter((id) => repChartData(complete, id).length > 0)];
   const liftData = liftChartData(complete, lift);
   const repData = repChartData(complete, move);
   const tests = pullupTestHistory(logs);
@@ -157,7 +159,7 @@ export default function Progress() {
       <Card className="px-1 pb-2">
         <div className="px-3">
           <h2 className="h2 mb-2">Bodyweight reps</h2>
-          <Select value={move} onChange={setMove} options={BODYWEIGHT_MOVES} />
+          <Select value={move} onChange={setMove} options={bodyweightOptions} />
         </div>
         {repData.length === 0 ? (
           <p className="muted px-3 pb-3 text-sm">No sessions logged for this exercise yet.</p>

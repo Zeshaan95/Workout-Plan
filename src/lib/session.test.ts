@@ -1,109 +1,103 @@
 import { describe, expect, it } from 'vitest';
-import { EXERCISES } from '../plan';
-import { buildStrengthLog, prescription, sessionExerciseKeys, supersetSteps } from './session';
+import { EXERCISES, STRENGTH_SESSIONS, type Muscle } from '../plan';
+import { aimFromTest, blockSteps, buildStrengthLog, logBlocks, missedStrengthC, prescription, sessionExerciseKeys } from './session';
 import type { WorkoutLog } from './workouts';
 
-describe('session templates', () => {
-  it('Strength B includes the pull-up max test first, on test days only', () => {
-    expect(sessionExerciseKeys('strengthB', '2026-11-22')[0]).toBe('pullupTest');
+describe('session templates (Dec 2026 plan)', () => {
+  it('Full body A: squat, bench + row pair, leg curl, pull-ups', () => {
+    expect(sessionExerciseKeys('strengthA', '2026-12-26')).toEqual(['backSquat', 'dbBench', 'cableRow', 'legCurl', 'pullup']);
+  });
+  it('Full body B: pull-up test first on test days only, then RDL, OHP + pull-up pair, split squats, incline press', () => {
     expect(sessionExerciseKeys('strengthB', '2026-12-27')[0]).toBe('pullupTest');
-    expect(sessionExerciseKeys('strengthB', '2026-11-15')).toEqual(['pullup', 'dbBench', 'ohp', 'cableRow', 'dip']);
+    expect(sessionExerciseKeys('strengthB', '2027-01-03')).toEqual(['rdl', 'ohp', 'pullup', 'dbSplitSquat', 'inclineDbPress']);
   });
-  it('Strength A is the five lower-body exercises in order', () => {
-    expect(sessionExerciseKeys('strengthA', '2026-11-14')).toEqual(['backSquat', 'rdl', 'dbSplitSquat', 'legCurl', 'hangingLegRaiseA']);
+  it('garage bonus: Bulgarian split squats, push-up + pull-up pair, towel-slide leg curls', () => {
+    expect(sessionExerciseKeys('strengthC', '2026-12-29')).toEqual(['bulgarianSplitSquat', 'pushup', 'pullupC', 'sliderLegCurl']);
   });
-  it('Strength C alternates within each superset', () => {
-    const log = buildStrengthLog('strengthC', '2026-11-10', 'football', []);
-    const steps = supersetSteps(log).map((s) => `${s.label}:${log.entries[s.entryIndex].exerciseId}:${s.set + 1}`);
-    expect(steps.slice(0, 4)).toEqual(['1A:pullup:1', '1B:pushup:1', '1A:pullup:2', '1B:pushup:2']);
-    expect(steps).toHaveLength(8 + 6 + 6);
-    expect(steps[8]).toBe('2A:bulgarianSplitSquat:1');
-  });
-  it('Bulgarian split squat cue follows the week type', () => {
-    expect(prescription(EXERCISES.bulgarianSplitSquat, '2026-11-10', 'football', []).cue).toMatch(/stop 2 reps short/);
-    expect(prescription(EXERCISES.bulgarianSplitSquat, '2026-11-10', 'noFootball', []).cue).toMatch(/stop 1 rep short/);
-  });
-  it('pre-fills last weight, adding 2.5 kg when every set hit the top of the range', () => {
-    const prev: WorkoutLog[] = [
-      { date: '2026-11-14', session: 'strengthA', status: 'complete', entries: [
-        { exerciseId: 'backSquat', sets: [8, 8, 8].map((r) => ({ weightKg: 80, reps: r })) },
-        { exerciseId: 'rdl', sets: [8, 7, 7].map((r) => ({ weightKg: 70, reps: r })) },
-      ] },
-    ];
-    const log = buildStrengthLog('strengthA', '2026-11-21', 'football', prev);
-    expect(log.entries[0].sets.map((s) => s.weightKg)).toEqual([82.5, 82.5, 82.5]);
-    expect(log.entries[1].sets[0].weightKg).toBe(70);
-    expect(log.entries[2].sets[0].weightKg).toBeNull();
-  });
-  it('pull-up aim is tested max − 1', () => {
-    const p = prescription(EXERCISES.pullupC, '2026-11-10', 'football', []);
-    expect(p.aim).toBe(6);
-    expect(p.text).toBe('4 × max − 1');
+  it('no session uses a retired exercise', () => {
+    for (const s of Object.values(STRENGTH_SESSIONS)) for (const b of s.blocks) for (const k of b.keys) expect(EXERCISES[k].retired).toBeFalsy();
   });
 });
 
-describe('express Strength C', () => {
-  it('keeps the two key supersets at 3 sets each', async () => {
-    const { buildStrengthLog, supersetSteps } = await import('./session');
-    const log = buildStrengthLog('strengthC', '2026-12-08', 'football', [], 'express');
-    expect(log.variant).toBe('express');
-    expect(log.entries.map((e) => [e.defKey, e.sets.length])).toEqual([
-      ['pullupC', 3], ['pushup', 3], ['bulgarianSplitSquat', 3], ['pikePushup', 3],
-    ]);
-    const steps = supersetSteps(log).map((s) => `${s.label}:${log.entries[s.entryIndex].exerciseId}:${s.set + 1}`);
-    expect(steps).toHaveLength(12);
-    expect(steps.slice(0, 2)).toEqual(['1A:pullup:1', '1B:pushup:1']);
-    expect(steps[6]).toBe('2A:bulgarianSplitSquat:1');
+describe('training frequency and volume (ACSM 2026: each muscle at least twice a week, about 10 sets for growth)', () => {
+  const muscles: Muscle[] = ['quads', 'hamstrings', 'glutes', 'chest', 'back', 'shoulders'];
+  const days = (sessions: ('strengthA' | 'strengthB' | 'strengthC')[], m: Muscle) =>
+    sessions.filter((s) => sessionExerciseKeys(s, '2027-01-03').some((k) => EXERCISES[k].muscles?.includes(m))).length;
+  const mainSets = (sessions: ('strengthA' | 'strengthB' | 'strengthC')[], m: Muscle) =>
+    sessions.flatMap((s) => sessionExerciseKeys(s, '2027-01-03')).filter((k) => EXERCISES[k].muscles?.[0] === m).reduce((n, k) => n + EXERCISES[k].sets, 0);
+
+  it('the weekend alone trains every major muscle at least twice', () => {
+    for (const m of muscles) expect(days(['strengthA', 'strengthB'], m), m).toBeGreaterThanOrEqual(2);
   });
-  it('uses the same rep aims and progression as the full session', async () => {
-    const { prescription } = await import('./session');
-    const p = prescription(EXERCISES.pullupC, '2026-12-08', 'football', []);
-    expect(p.aim).toBe(6);
+  it('with the garage bonus, legs, chest and back get about 8–12 sets a week', () => {
+    const all = ['strengthA', 'strengthB', 'strengthC'] as const;
+    expect(mainSets([...all], 'quads')).toBe(9);
+    expect(mainSets([...all], 'hamstrings')).toBe(9);
+    expect(mainSets([...all], 'chest')).toBe(8);
+    expect(mainSets([...all], 'back')).toBe(12);
   });
-  it('switching variant keeps sets already done', async () => {
-    const { buildStrengthLog, switchVariant } = await import('./session');
-    const full = buildStrengthLog('strengthC', '2026-12-08', 'football', []);
-    full.entries[0].sets[0] = { reps: 7, done: true };
-    full.entries[4].sets[0] = { reps: 11, done: true }; // hanging leg raises, not in express
-    const express = switchVariant(full, 'express', 'football', []);
-    expect(express.variant).toBe('express');
-    expect(express.entries[0].sets).toHaveLength(3);
-    expect(express.entries[0].sets[0]).toEqual({ reps: 7, done: true });
-    expect(express.entries.some((e) => e.defKey === 'hangingLegRaiseC')).toBe(true);
-    expect(express.entries.some((e) => e.defKey === 'slGluteBridge')).toBe(false);
-    const back = switchVariant(express, 'full', 'football', []);
-    expect(back.variant).toBeUndefined();
-    expect(back.entries.find((e) => e.defKey === 'pullupC')!.sets).toHaveLength(4);
-    expect(back.entries.find((e) => e.defKey === 'hangingLegRaiseC')!.sets[0]).toEqual({ reps: 11, done: true });
+});
+
+describe('blocks', () => {
+  it('pairs alternate A/B with the pair rest', () => {
+    const log = buildStrengthLog('strengthA', '2026-12-26', 'football', []);
+    const blocks = logBlocks(log);
+    expect(blocks.map((b) => b.entries.map((i) => log.entries[i].defKey))).toEqual([['backSquat'], ['dbBench', 'cableRow'], ['legCurl'], ['pullup']]);
+    expect(blocks.map((b) => b.restSec)).toEqual([180, 90, 90, 120]);
+    const steps = blockSteps(log, blocks[1]).map((s) => `${s.set + 1}${s.side}:${log.entries[s.entryIndex].defKey}`);
+    expect(steps).toEqual(['1A:dbBench', '1B:cableRow', '2A:dbBench', '2B:cableRow', '3A:dbBench', '3B:cableRow']);
   });
-  it('express pull-up totals are left out of the strength warning', async () => {
-    const { strengthWarnings } = await import('./workouts');
-    const pull = (date: string, reps: number[], variant?: 'express') => ({
-      date, session: 'strengthC' as const, status: 'complete' as const, variant,
-      entries: [{ exerciseId: 'pullup', sets: reps.map((r) => ({ reps: r, done: true })) }],
-    });
-    // 24 → 18 → 18 looks like two drops if express counted; it shouldn't.
-    expect(strengthWarnings([pull('2026-11-24', [6, 6, 6, 6]), pull('2026-12-01', [6, 6, 6], 'express'), pull('2026-12-08', [6, 6, 5], 'express')])).toEqual([]);
+  it('Full body B pairs overhead press with pull-ups at 2 min rest', () => {
+    const log = buildStrengthLog('strengthB', '2027-01-03', 'football', []);
+    const pair = logBlocks(log).find((b) => b.entries.length === 2)!;
+    expect(pair.entries.map((i) => log.entries[i].defKey)).toEqual(['ohp', 'pullup']);
+    expect(pair.restSec).toBe(120);
+  });
+  it('older logs from the previous plan still show every exercise, one block each', () => {
+    const old: WorkoutLog = {
+      date: '2026-11-14', session: 'strengthA', status: 'complete',
+      entries: [
+        { exerciseId: 'backSquat', defKey: 'backSquat', sets: [{ weightKg: 80, reps: 6 }] },
+        { exerciseId: 'hangingLegRaise', defKey: 'hangingLegRaiseA', sets: [{ reps: 10 }] },
+      ],
+    };
+    expect(logBlocks(old).map((b) => b.entries)).toEqual([[0], [1]]);
+  });
+});
+
+describe('prescriptions', () => {
+  it('pre-fills last weight, adding 2.5 kg when every set hit the top of the range', () => {
+    const prev: WorkoutLog[] = [
+      { date: '2026-12-19', session: 'strengthA', status: 'complete', entries: [
+        { exerciseId: 'backSquat', sets: [8, 8, 8].map((r) => ({ weightKg: 80, reps: r })) },
+        { exerciseId: 'dbBench', sets: [10, 9, 9].map((r) => ({ weightKg: 26, reps: r })) },
+      ] },
+    ];
+    const log = buildStrengthLog('strengthA', '2026-12-26', 'football', prev);
+    expect(log.entries[0].sets.map((s) => s.weightKg)).toEqual([82.5, 82.5, 82.5]);
+    expect(log.entries[1].sets[0].weightKg).toBe(26);
+  });
+  it('pull-ups: 3 × 4–8, first aim is tested max − 2 (previous best 7 → 5)', () => {
+    const p = prescription(EXERCISES.pullup, '2026-12-26', 'football', []);
+    expect(p.text).toBe('3 × 4–8');
+    expect(p.aim).toBe(5);
+  });
+  it('after a same-day test, working pull-ups aim for max − 2 within 4–8', () => {
+    expect(aimFromTest(EXERCISES.pullup, 9)).toBe(7);
+    expect(aimFromTest(EXERCISES.pullup, 5)).toBe(4);
+    expect(aimFromTest(EXERCISES.pullup, 14)).toBe(8);
+  });
+  it('push-ups stay max − 1, 3 sets', () => {
+    expect(prescription(EXERCISES.pushup, '2026-12-29', 'football', []).text).toBe('3 × max − 1');
   });
 });
 
 describe('missed Tuesday', () => {
-  it('suggests Strength C on Wednesday if Tuesday was missed', async () => {
-    const { missedStrengthC } = await import('./session');
-    expect(missedStrengthC('2026-12-09', {}, [])).toBe('2026-12-08');
-    const done = [{ date: '2026-12-08', session: 'strengthC' as const, status: 'complete' as const, entries: [] }];
-    expect(missedStrengthC('2026-12-09', {}, done)).toBeNull();
-    const doneWed = [{ date: '2026-12-09', session: 'strengthC' as const, status: 'complete' as const, entries: [] }];
-    expect(missedStrengthC('2026-12-09', {}, doneWed)).toBeNull();
-    expect(missedStrengthC('2026-12-10', {}, [])).toBeNull(); // Thursday
-    expect(missedStrengthC('2026-12-08', {}, [])).toBeNull(); // Tuesday itself
-  });
-});
-
-describe('express prescription text', () => {
-  it('shows 3 sets when the set count is overridden', async () => {
-    const { prescription } = await import('./session');
-    expect(prescription(EXERCISES.pullupC, '2026-12-08', 'football', [], 3).text).toBe('3 × max − 1');
-    expect(prescription(EXERCISES.bulgarianSplitSquat, '2026-12-08', 'football', [], 3).text).toBe('3 × 10–12 each leg');
+  it('offers the garage bonus on Wednesday if Tuesday was missed', () => {
+    expect(missedStrengthC('2026-12-30', {}, [])).toBe('2026-12-29');
+    const done = [{ date: '2026-12-29', session: 'strengthC' as const, status: 'complete' as const, entries: [] }];
+    expect(missedStrengthC('2026-12-30', {}, done)).toBeNull();
+    expect(missedStrengthC('2026-12-31', {}, [])).toBeNull();
+    expect(missedStrengthC('2026-12-29', {}, [])).toBeNull();
   });
 });

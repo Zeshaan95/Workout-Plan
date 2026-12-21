@@ -1,7 +1,8 @@
 /**
- * Builds a pre-filled workout log for a session, and the per-exercise prescription.
+ * Builds a pre-filled workout log for a session, the per-exercise prescription,
+ * and the blocks (single exercises or alternating pairs) the logger shows.
  */
-import { BSS_REPS_SHORT, EXERCISES, PLAN, STRENGTH_SESSIONS, type ExerciseDef, type SessionId, type WeekType } from '../plan';
+import { EXERCISES, PLAN, STRENGTH_SESSIONS, type ExerciseDef, type SessionId, type WeekType } from '../plan';
 import type { ISODate } from './dates';
 import { addDays } from './dates';
 import { dayPlan, isPullupTestDay, type FootballMap } from './schedule';
@@ -17,24 +18,19 @@ import {
   type WorkoutLog,
 } from './workouts';
 
-export function isStrength(s: SessionId): s is 'strengthA' | 'strengthB' | 'strengthC' {
+export type StrengthId = 'strengthA' | 'strengthB' | 'strengthC';
+
+export function isStrength(s: SessionId): s is StrengthId {
   return s === 'strengthA' || s === 'strengthB' || s === 'strengthC';
 }
 
-export type Variant = 'full' | 'express';
-
-/** Superset pairs for a session variant (express uses the shorter list). */
-export function sessionSupersets(session: 'strengthA' | 'strengthB' | 'strengthC', variant: Variant = 'full'): [string, string][] {
-  const s = STRENGTH_SESSIONS[session];
-  if (variant === 'express' && s.express) return s.express.supersets;
-  return s.supersets ?? [];
+/** EXERCISES keys for a session in the order they are performed. Test-only moves appear on test days only. */
+export function sessionExerciseKeys(session: StrengthId, date: ISODate): string[] {
+  return STRENGTH_SESSIONS[session].blocks.flatMap((b) => b.keys).filter((k) => !EXERCISES[k].testDayOnly || isPullupTestDay(date));
 }
 
-/** EXERCISES keys for a session in the order they are performed (supersets interleaved by pair). */
-export function sessionExerciseKeys(session: 'strengthA' | 'strengthB' | 'strengthC', date: ISODate, variant: Variant = 'full'): string[] {
-  const s = STRENGTH_SESSIONS[session];
-  const keys = s.format === 'supersets' ? sessionSupersets(session, variant).flat() : s.exercises!;
-  return keys.filter((k) => !EXERCISES[k].testDayOnly || isPullupTestDay(date));
+export function defForEntry(e: ExerciseEntry): ExerciseDef {
+  return EXERCISES[e.defKey ?? e.exerciseId] ?? Object.values(EXERCISES).find((d) => d.id === e.exerciseId)!;
 }
 
 export interface Prescription {
@@ -48,15 +44,17 @@ export interface Prescription {
   testedMax: { reps: number; date: ISODate | null } | null;
 }
 
-/** `sets` overrides the plan's set count (express Strength C does 3). */
-export function prescription(def: ExerciseDef, date: ISODate, weekType: WeekType, logs: WorkoutLog[], sets: number = def.sets): Prescription {
+/** Aim for working pull-ups straight after a test: tested max minus the gap, kept in the rep range. */
+export function aimFromTest(def: ExerciseDef, testedReps: number): number {
+  const gap = def.aimFromMaxMinus ?? 1;
+  const raw = testedReps - gap;
+  return Math.max(def.repMin ?? 1, Math.min(def.repMax ?? raw, raw));
+}
+
+export function prescription(def: ExerciseDef, date: ISODate, _weekType: WeekType, logs: WorkoutLog[], sets: number = def.sets): Prescription {
   const last = def.kind === 'test' ? null : lastTime(logs, def.id, date);
   const each = def.perSide ? ' each leg' : '';
-  let cue = def.cue;
-  if (def.id === 'bulgarianSplitSquat') {
-    const n = BSS_REPS_SHORT[weekType];
-    cue = `${def.cue} · stop ${n} rep${n > 1 ? 's' : ''} short (${weekType === 'football' ? 'football' : 'no-football'} week)`;
-  }
+  const cue = def.cue;
 
   if (def.kind === 'test') {
     const prev = latestTestedMax(logs.filter((l) => l.date < date), 'pullup');
@@ -76,7 +74,7 @@ export function prescription(def: ExerciseDef, date: ISODate, weekType: WeekType
     };
   }
 
-  const testedMax = def.maxMinusOne ? latestTestedMax(logs, def.id, date) : null;
+  const testedMax = def.maxMinusOne || def.aimFromMaxMinus ? latestTestedMax(logs, def.id, date) : null;
   const bw = bodyweightProgression(def, last, testedMax, date);
   const range = def.maxMinusOne ? 'max − 1' : def.repMin === def.repMax ? `${def.repMax}` : `${def.repMin}–${def.repMax}`;
   return {
@@ -91,9 +89,8 @@ export function prescription(def: ExerciseDef, date: ISODate, weekType: WeekType
 }
 
 /** A fresh log for a strength session, with sets pre-filled from last time (and +2.5 kg where rule 5 says so). */
-export function buildStrengthLog(session: 'strengthA' | 'strengthB' | 'strengthC', date: ISODate, weekType: WeekType, logs: WorkoutLog[], variant: Variant = 'full'): WorkoutLog {
-  const express = variant === 'express' ? STRENGTH_SESSIONS[session].express : undefined;
-  const entries: ExerciseEntry[] = sessionExerciseKeys(session, date, variant).map((key) => {
+export function buildStrengthLog(session: StrengthId, date: ISODate, weekType: WeekType, logs: WorkoutLog[]): WorkoutLog {
+  const entries: ExerciseEntry[] = sessionExerciseKeys(session, date).map((key) => {
     const def = EXERCISES[key];
     const p = prescription(def, date, weekType, logs);
     const lastEntry = p.last?.entry;
@@ -107,7 +104,7 @@ export function buildStrengthLog(session: 'strengthA' | 'strengthB' | 'strengthC
       exerciseId: def.id,
       defKey: key,
       feetRaised: def.id === 'pushup' ? !!lastEntry?.feetRaised : undefined,
-      sets: Array.from({ length: express ? Math.min(def.sets, express.sets) : def.sets }, () => ({
+      sets: Array.from({ length: def.sets }, () => ({
         weightKg: def.kind === 'weighted' ? weight : null,
         reps: null,
         backpackKg: def.kind === 'bodyweight' ? pack : null,
@@ -115,48 +112,61 @@ export function buildStrengthLog(session: 'strengthA' | 'strengthB' | 'strengthC
       })),
     };
   });
-  return { date, session, status: 'in-progress', startedAt: new Date().toISOString(), entries, ...(express ? { variant: 'express' as const } : {}) };
+  return { date, session, status: 'in-progress', startedAt: new Date().toISOString(), entries };
 }
 
-/** Switch a Strength C log between full and express, keeping every set already done. */
-export function switchVariant(log: WorkoutLog, variant: Variant, weekType: WeekType, logs: WorkoutLog[]): WorkoutLog {
-  if (log.session !== 'strengthC') return log;
-  const fresh = buildStrengthLog('strengthC', log.date, weekType, logs, variant);
-  const entries = fresh.entries.map((e) => {
-    const old = log.entries.find((o) => o.defKey === e.defKey);
-    if (!old) return e;
-    const lastDone = old.sets.reduce((n, s, i) => (s.done || s.reps != null ? i + 1 : n), 0);
-    const keep = Math.max(e.sets.length, lastDone);
-    const sets = Array.from({ length: keep }, (_, i) => old.sets[i] ?? e.sets[i] ?? { ...e.sets[0], reps: null, done: false });
-    return { ...old, sets };
+export interface LogBlock {
+  /** Indexes into log.entries: one exercise, or two done as an alternating pair. */
+  entries: number[];
+  restSec: number;
+}
+
+/**
+ * Group a log's entries into the session's blocks. Entries that match a configured pair are
+ * shown as that pair; anything else (older logs from the previous plan) is shown on its own.
+ */
+export function logBlocks(log: WorkoutLog): LogBlock[] {
+  const used = new Set<number>();
+  const out: LogBlock[] = [];
+  const cfg = isStrength(log.session) ? STRENGTH_SESSIONS[log.session].blocks : [];
+  for (const b of cfg) {
+    const idx = b.keys.map((k) => log.entries.findIndex((e, i) => !used.has(i) && e.defKey === k));
+    if (idx.some((i) => i < 0)) continue;
+    idx.forEach((i) => used.add(i));
+    const own = Math.max(...idx.map((i) => defForEntry(log.entries[i]).restSec));
+    out.push({ entries: idx, restSec: b.restSec ?? own });
+  }
+  log.entries.forEach((e, i) => {
+    if (!used.has(i)) out.push({ entries: [i], restSec: defForEntry(e).restSec });
   });
-  // Exercises dropped by express but already started are kept, so nothing logged is lost.
-  const kept = log.entries.filter((o) => !entries.some((e) => e.defKey === o.defKey) && o.sets.some((s) => s.done || s.reps != null));
-  const { variant: _v, ...rest } = log;
-  void _v;
-  return { ...rest, ...(variant === 'express' ? { variant } : {}), entries: [...entries, ...kept] };
+  // Keep the order the exercises appear in the log.
+  return out.sort((a, b) => Math.min(...a.entries) - Math.min(...b.entries));
 }
 
-/** On a rest day after a missed Tuesday Strength C, suggest doing it today. */
+export interface BlockStep {
+  entryIndex: number;
+  set: number;
+  /** "A" / "B" within a pair, or "" for a single exercise. */
+  side: '' | 'A' | 'B';
+}
+
+/** Order of sets within a block: alternating A/B for a pair, straight through otherwise. */
+export function blockSteps(log: WorkoutLog, block: LogBlock): BlockStep[] {
+  const n = Math.max(...block.entries.map((i) => log.entries[i].sets.length));
+  const steps: BlockStep[] = [];
+  for (let set = 0; set < n; set++) {
+    block.entries.forEach((i, k) => {
+      if (set < log.entries[i].sets.length) steps.push({ entryIndex: i, set, side: block.entries.length > 1 ? (k === 0 ? 'A' : 'B') : '' });
+    });
+  }
+  return steps;
+}
+
+/** On a rest day after a missed Tuesday garage session, suggest doing it today. */
 export function missedStrengthC(date: ISODate, football: FootballMap, logs: WorkoutLog[]): ISODate | null {
   const today = dayPlan(date, football);
   const yesterday = addDays(date, -1);
   if (!today.isRest || dayPlan(yesterday, football).session !== 'strengthC') return null;
   const done = logs.some((l) => l.session === 'strengthC' && l.status === 'complete' && (l.date === yesterday || l.date === date));
   return done ? null : yesterday;
-}
-
-/** Superset order for Strength C: [pairIndex, setIndex, entryIndex] steps, alternating A/B. */
-export function supersetSteps(log: WorkoutLog): { pair: number; set: number; entryIndex: number; label: string }[] {
-  const steps: { pair: number; set: number; entryIndex: number; label: string }[] = [];
-  sessionSupersets('strengthC', log.variant ?? 'full').forEach(([a, b], pair) => {
-    const ia = log.entries.findIndex((e) => e.defKey === a);
-    const ib = log.entries.findIndex((e) => e.defKey === b);
-    const n = Math.max(log.entries[ia]?.sets.length ?? 0, log.entries[ib]?.sets.length ?? 0);
-    for (let set = 0; set < n; set++) {
-      if (ia >= 0 && set < log.entries[ia].sets.length) steps.push({ pair, set, entryIndex: ia, label: `${pair + 1}A` });
-      if (ib >= 0 && set < log.entries[ib].sets.length) steps.push({ pair, set, entryIndex: ib, label: `${pair + 1}B` });
-    }
-  });
-  return steps;
 }

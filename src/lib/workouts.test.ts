@@ -46,10 +46,23 @@ describe('rule 5: gym progression', () => {
 });
 
 describe('rule 6: bodyweight progression', () => {
-  it('pull-ups: max-minus-one from previous best of 7 before any test', () => {
+  it('pull-ups: first aim is previous best 7 − 2 = 5, inside 4–8', () => {
     const max = latestTestedMax([], 'pullup');
     expect(max).toEqual({ reps: 7, date: null });
-    expect(bodyweightProgression(EXERCISES.pullup, null, max, '2026-11-10').aim).toBe(6);
+    expect(bodyweightProgression(EXERCISES.pullup, null, max, '2026-11-10').aim).toBe(5);
+  });
+  it('pull-ups: +1 rep a week up to 8, then a backpack when every set hits 8', () => {
+    const at = (reps: number[], pack?: number) => [log('2026-12-19', 'strengthA', [{ exerciseId: 'pullup', sets: reps.map((r) => ({ reps: r, backpackKg: pack ?? null, done: true })) }])];
+    const p6 = bodyweightProgression(EXERCISES.pullup, lastTime(at([6, 6, 6]), 'pullup', '2026-12-26'), null, '2026-12-26');
+    expect(p6.aim).toBe(7);
+    const p8 = bodyweightProgression(EXERCISES.pullup, lastTime(at([8, 8, 8]), 'pullup', '2026-12-26'), null, '2026-12-26');
+    expect(p8.aim).toBe(8);
+    expect(p8.suggestions.map((x) => x.kind)).toEqual(['backpack']);
+    expect(p8.suggestions[0].detail).toMatch(/drop back to 4 reps/);
+    const packed = bodyweightProgression(EXERCISES.pullup, lastTime(at([8, 8, 8], 5), 'pullup', '2026-12-26'), null, '2026-12-26');
+    expect(packed.suggestions[0].badge).toBe('Heavier pack');
+    const notAll = bodyweightProgression(EXERCISES.pullup, lastTime(at([8, 8, 7]), 'pullup', '2026-12-26'), null, '2026-12-26');
+    expect(notAll.suggestions.map((x) => x.kind)).toEqual(['reps']);
   });
   it('uses the latest tested max', () => {
     const logs = [
@@ -58,7 +71,8 @@ describe('rule 6: bodyweight progression', () => {
     ];
     expect(latestTestedMax(logs, 'pullup')?.reps).toBe(11);
     expect(latestTestedMax(logs, 'pullup', '2026-12-01')?.reps).toBe(9);
-    expect(bodyweightProgression(EXERCISES.pullup, null, latestTestedMax(logs, 'pullup'), '2026-12-29').aim).toBe(10);
+    // 11 − 2 = 9, capped at the top of the 4–8 range
+    expect(bodyweightProgression(EXERCISES.pullup, null, latestTestedMax(logs, 'pullup'), '2026-12-29').aim).toBe(8);
   });
   it('+1 rep per set in a new week, not within the same week', () => {
     const logs = [log('2026-11-10', 'strengthC', [{ exerciseId: 'pikePushup', sets: sets(null, [9, 9, 8]) }])];
@@ -107,13 +121,21 @@ describe('rule 7: strength warning', () => {
     expect(strengthWarnings(logs).map((s) => s.exerciseId)).toEqual(['backSquat']);
     expect(liftsGoingDown(logs)).toBe(true);
   });
-  it('watches total pull-up reps across sessions', () => {
+  it('watches pull-up reps per set across sessions (3- and 4-set sessions compare fairly)', () => {
     const logs = [
       log('2026-11-10', 'strengthC', [{ exerciseId: 'pullup', sets: sets(null, [6, 6, 6, 6]) }]),
       log('2026-11-15', 'strengthB', [{ exerciseId: 'pullup', sets: sets(null, [6, 6, 5, 5]) }]),
       log('2026-11-17', 'strengthC', [{ exerciseId: 'pullup', sets: sets(null, [6, 5, 5, 5]) }]),
     ];
     expect(strengthWarnings(logs).map((s) => s.exerciseId)).toEqual(['pullup']);
+  });
+  it('a 4-set to 3-set change alone is not a drop', () => {
+    const logs = [
+      log('2026-12-13', 'strengthB', [{ exerciseId: 'pullup', sets: sets(null, [6, 6, 6, 6]) }]),
+      log('2026-12-19', 'strengthA', [{ exerciseId: 'pullup', sets: sets(null, [6, 6, 6]) }]),
+      log('2026-12-20', 'strengthB', [{ exerciseId: 'pullup', sets: sets(null, [6, 6, 6]) }]),
+    ];
+    expect(strengthWarnings(logs)).toEqual([]);
   });
   it('ignores non-compound accessories and in-progress sessions', () => {
     const logs = [

@@ -28,7 +28,7 @@ export interface WorkoutLog {
   date: ISODate;
   session: SessionId;
   status: 'in-progress' | 'complete';
-  /** Strength C only: the 20-minute express version. */
+  /** Historical: the old 20-minute express garage session (before the Dec 2026 review). */
   variant?: 'full' | 'express';
   startedAt?: string;
   completedAt?: string;
@@ -184,17 +184,25 @@ export function bodyweightProgression(
   const lastMax = lastSets.length ? Math.max(...lastSets.map((s) => s.reps ?? 0)) : null;
   const newWeek = last ? isNewWeek(last.date, today) : false;
 
+  // Rep-range moves that switch to a backpack at the top of the range stop adding reps there.
+  const cap = def.loadWhenAllTop && def.repMax != null ? def.repMax : Infinity;
+  const clampAim = (n: number) => Math.min(cap, Math.max(def.repMin ?? 1, n));
+
   if (def.maxMinusOne && testedMax) {
     aim = testedMax.reps - 1;
     basis = `Tested max ${testedMax.reps} − 1`;
+  } else if (def.aimFromMaxMinus && testedMax && !last) {
+    aim = clampAim(testedMax.reps - def.aimFromMaxMinus);
+    basis = `Tested max ${testedMax.reps} − ${def.aimFromMaxMinus}`;
   }
   if (lastMin != null) {
-    const progressed = newWeek ? lastMin + 1 : lastMin;
+    const canAdd = newWeek && lastMin < cap;
+    const progressed = Math.min(cap, canAdd ? lastMin + 1 : lastMin);
     if (aim == null || progressed > aim) {
       aim = progressed;
-      basis = newWeek ? `Last time ${lastMin}/set + 1` : `Same as earlier this week (${lastMin}/set)`;
+      basis = canAdd ? `Last time ${lastMin}/set + 1` : newWeek ? `Top of the range (${lastMin}/set)` : `Same as earlier this week (${lastMin}/set)`;
     }
-    if (newWeek) {
+    if (canAdd) {
       suggestions.push({ kind: 'reps', badge: '+1 rep', detail: `Add a rep per set: aim for ${lastMin + 1} per set while form stays strict.` });
     }
   }
@@ -213,6 +221,16 @@ export function bodyweightProgression(
         : `Past ${def.backpackAfter} reps: add a loaded backpack, starting at 2.5–5 kg.`,
     });
   }
+  if (def.loadWhenAllTop && def.repMax != null && lastSets.length >= def.sets && lastSets.every((x) => (x.reps ?? 0) >= def.repMax!)) {
+    const pack = lastSets.find((x) => x.backpackKg)?.backpackKg;
+    suggestions.push({
+      kind: 'backpack',
+      badge: pack ? 'Heavier pack' : 'Add backpack',
+      detail: pack
+        ? `Every set hit ${def.repMax} with ${pack} kg: add 2.5 kg and drop back to ${def.repMin} reps.`
+        : `Every set hit ${def.repMax}: add a backpack (2.5–5 kg) and drop back to ${def.repMin} reps.`,
+    });
+  }
   if (def.feetRaisedAfter != null && lastMax != null && lastMax > def.feetRaisedAfter && !last?.entry.feetRaised) {
     suggestions.push({ kind: 'feetRaised', badge: 'Feet raised', detail: `Past ${def.feetRaisedAfter} reps: raise your feet on a step.` });
   }
@@ -226,7 +244,7 @@ export function bodyweightProgression(
 export interface StrengthSeries {
   exerciseId: string;
   name: string;
-  metric: 'top-set kg' | 'total reps';
+  metric: 'top-set kg' | 'reps per set';
   values: { date: ISODate; value: number }[];
 }
 
@@ -238,12 +256,12 @@ export function strengthSeries(logs: WorkoutLog[]): StrengthSeries[] {
       .filter((v): v is { date: ISODate; value: number } => v.value != null);
     out.push({ exerciseId: id, name: EXERCISES[id].name, metric: 'top-set kg', values });
   }
-  // Express sessions do 3 pull-up sets instead of 4, so their totals aren't comparable: leave them out of rule 7.
-  const pull = exerciseHistory(logs.filter((l) => l.status === 'complete' && l.variant !== 'express'), 'pullup').map((h) => ({
-    date: h.date,
-    value: totalReps(h.entry),
-  }));
-  out.push({ exerciseId: 'pullup', name: 'Pull-ups', metric: 'total reps', values: pull });
+  // Pull-ups are compared as average reps per set, so sessions with 3 or 4 sets are comparable.
+  const pull = exerciseHistory(logs.filter((l) => l.status === 'complete'), 'pullup').map((h) => {
+    const n = completedSets(h.entry).length;
+    return { date: h.date, value: n ? Math.round((totalReps(h.entry) / n) * 10) / 10 : 0 };
+  });
+  out.push({ exerciseId: 'pullup', name: 'Pull-ups', metric: 'reps per set', values: pull });
   return out;
 }
 

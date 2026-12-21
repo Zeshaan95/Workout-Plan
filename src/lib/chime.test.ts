@@ -1,15 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EXERCISES, STRENGTH_SESSIONS } from '../plan';
 
-describe('rest periods', () => {
-  it('compound lifts and Strength B pull-ups rest 3–5 min (timer defaults to 4)', () => {
-    for (const k of ['backSquat', 'rdl', 'dbBench', 'ohp', 'pullup']) {
-      expect(EXERCISES[k]).toMatchObject({ restSec: 240, restLabel: '3–5 min' });
-    }
+describe('rest periods (Dec 2026 plan)', () => {
+  it('3 min on squats and RDLs, 2 min on pull-ups and overhead press, 90 s on the rest', () => {
+    for (const k of ['backSquat', 'rdl']) expect(EXERCISES[k]).toMatchObject({ restSec: 180, restLabel: '3 min' });
+    for (const k of ['pullup', 'ohp']) expect(EXERCISES[k]).toMatchObject({ restSec: 120, restLabel: '2 min' });
+    for (const k of ['dbBench', 'cableRow', 'legCurl', 'dbSplitSquat', 'inclineDbPress', 'bulgarianSplitSquat', 'sliderLegCurl']) expect(EXERCISES[k].restSec).toBe(90);
   });
-  it('accessories and the garage supersets are unchanged', () => {
-    for (const k of ['dbSplitSquat', 'legCurl', 'cableRow', 'dip', 'pullupC', 'pushup']) expect(EXERCISES[k].restSec).toBe(75);
-    expect(STRENGTH_SESSIONS.strengthC.supersetRestSec).toBe(75);
+  it('pairs rest as set in the session', () => {
+    expect(STRENGTH_SESSIONS.strengthA.blocks[1]).toEqual({ keys: ['dbBench', 'cableRow'], restSec: 90 });
+    expect(STRENGTH_SESSIONS.strengthB.blocks[2]).toEqual({ keys: ['ohp', 'pullup'], restSec: 120 });
+    expect(STRENGTH_SESSIONS.strengthC.blocks[1]).toEqual({ keys: ['pushup', 'pullupC'], restSec: 75 });
   });
 });
 

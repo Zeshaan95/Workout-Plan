@@ -125,12 +125,9 @@ export default function Today({ dateOverride }: { dateOverride?: string | null }
 
       {missedTue && (
         <Card className="bg-emerald-50 ring-emerald-200 dark:bg-emerald-950/40 dark:ring-emerald-900">
-          <div className="font-semibold">Missed Tuesday's Strength C?</div>
-          <div className="muted text-sm">Today's a rest day, so it can go here instead. Even the 20-minute express version keeps your progress going.</div>
-          <div className="mt-3 grid grid-cols-2 gap-2">
-            <a className="btn-primary px-2 text-sm" href={`#/log?date=${today}&session=strengthC&variant=express`}>Express (20 min)</a>
-            <a className="btn-secondary px-2 text-sm" href={`#/log?date=${today}&session=strengthC`}>Full (45 min)</a>
-          </div>
+          <div className="font-semibold">Missed Tuesday's garage bonus?</div>
+          <div className="muted text-sm">Today's a rest day, so it can go here instead. It's 25 minutes and optional: the weekend already trains everything twice.</div>
+          <a className="btn-primary mt-3 w-full" href={`#/log?date=${today}&session=strengthC`}>Start garage bonus (25 min)</a>
         </Card>
       )}
 
@@ -159,19 +156,6 @@ export default function Today({ dateOverride }: { dateOverride?: string | null }
               ))}
             </ul>
           )}
-          {plan.session === 'strengthC' && !doneToday.some((w) => w.session === 'strengthC') && !inProgress ? (
-            <div className="mt-3 grid grid-cols-2 gap-2">
-              <a className="btn-primary px-2 text-sm" href={`#/log?date=${today}&session=strengthC`}>
-                Full (45 min)
-              </a>
-              <a className="btn-primary px-2 text-sm" href={`#/log?date=${today}&session=strengthC&variant=express`}>
-                Express (20 min)
-              </a>
-              <a className="btn-secondary col-span-2" href={`#/log?date=${today}`}>
-                Other session
-              </a>
-            </div>
-          ) : (
             <div className="mt-3 flex gap-2">
             {!plan.isRest && (
               <a className="btn-primary flex-1" href={`#/log?date=${today}&session=${plan.session}`}>
@@ -182,7 +166,6 @@ export default function Today({ dateOverride }: { dateOverride?: string | null }
               {plan.isRest ? 'Log a session' : 'Other session'}
             </a>
           </div>
-          )}
         </Card>
       )}
 
@@ -289,5 +272,5 @@ function FoodCard({ date }: { date: string }) {
 }
 
 function shortLabel(s: keyof typeof SESSION_LABELS): string {
-  return { jog: 'Jog', strengthC: 'Str C', restCook: 'Rest', football: 'Footy', restSteps: 'Rest', strengthA: 'Str A', strengthB: 'Str B', walk: 'Walk' }[s];
+  return { jog: 'Jog', strengthC: 'Bonus', restCook: 'Rest', football: 'Footy', restSteps: 'Steps', strengthA: 'Full A', strengthB: 'Full B', walk: 'Walk' }[s];
 }

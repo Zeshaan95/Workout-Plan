@@ -5,10 +5,10 @@ import { useWakeLock } from '../lib/wakeLock';
 import { Badge, Card, NumInput, Page } from '../components/ui';
 import { db } from '../db';
 import { useFootball, useToday, useWorkouts } from '../hooks';
-import { EXERCISES, SESSION_LABELS, STRENGTH_SESSIONS, type ExerciseDef, type SessionId } from '../plan';
+import { SESSION_LABELS, STRENGTH_SESSIONS, type ExerciseDef, type SessionId } from '../plan';
 import { formatUK, formatUKShort, weekdayName } from '../lib/dates';
-import { dayPlan, jogTarget, weekNumber } from '../lib/schedule';
-import { buildStrengthLog, isStrength, prescription, sessionSupersets, supersetSteps, switchVariant, type Prescription, type Variant } from '../lib/session';
+import { dayPlan } from '../lib/schedule';
+import { aimFromTest, blockSteps, buildStrengthLog, defForEntry, isStrength, logBlocks, prescription, type BlockStep, type LogBlock, type Prescription } from '../lib/session';
 import { completedSets, type ExerciseEntry, type SetLog, type WorkoutLog } from '../lib/workouts';
 
 const ALL_SESSIONS: SessionId[] = ['strengthA', 'strengthB', 'strengthC', 'jog', 'football', 'walk'];
@@ -134,34 +134,28 @@ function ExtraControls({ def, entry, onEntry, p }: { def: ExerciseDef; entry: Ex
   );
 }
 
-function CardioForm({ log, onChange, session, date }: { log: WorkoutLog; onChange: (l: WorkoutLog) => void; session: SessionId; date: string }) {
-  const week = weekNumber(date);
-  const jt = week ? jogTarget(week) : null;
+function CardioForm({ log, onChange, session }: { log: WorkoutLog; onChange: (l: WorkoutLog) => void; session: SessionId }) {
+  const distance = session === 'jog' || session === 'walk';
   return (
     <Card>
       <div className="grid grid-cols-2 gap-3">
-        <label className={session === 'jog' || session === 'walk' ? '' : 'col-span-2'}>
+        <label className={distance ? '' : 'col-span-2'}>
           <span className="label">Duration</span>
-          <NumInput decimal={false} value={log.durationMin} onChange={(v) => onChange({ ...log, durationMin: v })} suffix="min" ariaLabel="Duration in minutes" placeholder={session === 'jog' && jt ? `${jt.min}` : session === 'walk' ? '55' : '60'} />
+          <NumInput decimal={false} value={log.durationMin} onChange={(v) => onChange({ ...log, durationMin: v })} suffix="min" ariaLabel="Duration in minutes" placeholder={session === 'football' ? '60' : '30'} />
         </label>
-        {(session === 'jog' || session === 'walk') && (
+        {distance && (
           <label>
-            <span className="label">Distance{session === 'walk' ? ' (optional)' : ''}</span>
+            <span className="label">Distance (optional)</span>
             <NumInput value={log.distanceKm} onChange={(v) => onChange({ ...log, distanceKm: v })} suffix="km" ariaLabel="Distance in km" />
           </label>
         )}
       </div>
-      {session === 'jog' && jt && (
-        <p className="muted mt-2 text-sm">
-          This week: {jt.min}–{jt.max} min at a conversational pace (or 4 min jog / 1 min walk). +5 min each fortnight, cap 35–40. Never more than 2 runs a week.
-        </p>
-      )}
-      {session === 'walk' && <p className="muted mt-2 text-sm">50–60 min incline treadmill walk or a long brisk outdoor walk. Once Monday's jog is a comfortable 30 min, this can be a second easy jog.</p>}
+      {session !== 'football' && <p className="muted mt-2 text-sm">Optional extra. Your daily steps already do the fat-loss work, so this never replaces them.</p>}
     </Card>
   );
 }
 
-export default function Logger({ date: dateParam, session: sessionParam, variant: variantParam }: { date?: string | null; session?: string | null; variant?: string | null }) {
+export default function Logger({ date: dateParam, session: sessionParam }: { date?: string | null; session?: string | null }) {
   const today = useToday();
   const date = dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam) ? dateParam : today;
   const football = useFootball();
@@ -193,7 +187,7 @@ export default function Logger({ date: dateParam, session: sessionParam, variant
       }
       const all = await db.workouts.toArray();
       const fresh: WorkoutLog = isStrength(session)
-        ? buildStrengthLog(session, date, plan.weekType, all, session === 'strengthC' && variantParam === 'express' ? 'express' : 'full')
+        ? buildStrengthLog(session, date, plan.weekType, all)
         : { date, session, status: 'in-progress', startedAt: new Date().toISOString(), entries: [] };
       if (!cancel) setLog(fresh);
     })();
@@ -252,13 +246,17 @@ export default function Logger({ date: dateParam, session: sessionParam, variant
   };
 
   const strength = session && isStrength(session) ? STRENGTH_SESSIONS[session] : null;
-  const defFor = (e: ExerciseEntry) => EXERCISES[e.defKey ?? e.exerciseId] ?? Object.values(EXERCISES).find((d) => d.id === e.exerciseId)!;
-  const expressSets = log?.variant === 'express' ? strength?.express?.sets : undefined;
-  const presFor = (e: ExerciseEntry) => prescription(defFor(e), date, plan.weekType, history, expressSets ? Math.min(expressSets, defFor(e).sets) : undefined);
+  const presFor = (e: ExerciseEntry) => prescription(defForEntry(e), date, plan.weekType, history);
+  // Pull-ups straight after today's test use the new max.
+  const testToday = log?.entries.find((x) => x.exerciseId === 'pullupTest')?.sets[0]?.reps ?? null;
+  const aimFor = (e: ExerciseEntry, p: Prescription) => {
+    const def = defForEntry(e);
+    return def.id === 'pullup' && testToday ? aimFromTest(def, testToday) : p.aim;
+  };
 
-  // Next undone superset step, for highlighting.
-  const steps = log && session === 'strengthC' ? supersetSteps(log) : [];
-  const nextStep = steps.find((s) => !log!.entries[s.entryIndex].sets[s.set].done);
+  const blocks: LogBlock[] = log && strength ? logBlocks(log) : [];
+  const allSteps: (BlockStep & { block: number })[] = blocks.flatMap((bl, bi) => blockSteps(log!, bl).map((st) => ({ ...st, block: bi })));
+  const nextStep = allSteps.find((st) => !log!.entries[st.entryIndex].sets[st.set].done);
 
   return (
     <Page
@@ -281,39 +279,13 @@ export default function Logger({ date: dateParam, session: sessionParam, variant
       {session && plan.session !== session && !plan.isRest && <p className="muted text-sm">Planned today: {plan.title}</p>}
       {plan.isTestDay && session === 'strengthB' && <Card className="bg-sky-50 ring-sky-200 dark:bg-sky-950/40 dark:ring-sky-900"><b>Pull-up test day.</b> Do the max test first, before any other sets. Strict reps only.</Card>}
 
-      {log && session === 'strengthC' && strength?.express && (
-        <div>
-          <div className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
-            {(
-              [
-                ['full', 'Full', '45 min'],
-                ['express', 'Express', strength.express.length],
-              ] as [Variant, string, string][]
-            ).map(([v, label, len]) => {
-              const active = (log.variant ?? 'full') === v;
-              return (
-                <button
-                  key={v}
-                  onClick={() => !active && persist(switchVariant(log, v, plan.weekType, history))}
-                  className={`rounded-lg py-2 text-sm font-semibold ${active ? 'bg-white shadow dark:bg-slate-900' : 'muted'}`}
-                  aria-pressed={active}
-                >
-                  {label} <span className="font-normal">· {len}</span>
-                </button>
-              );
-            })}
-          </div>
-          {log.variant === 'express' && <p className="muted mt-1.5 text-xs">{strength.express.note}</p>}
-        </div>
-      )}
-
       {strength && (
         <details className="card">
           <summary className="cursor-pointer font-semibold">
-            Warm-up & rules · {strength.location}
+            Warm-up & rules · {strength.location} · {strength.length}
           </summary>
           <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">
-            {(log?.variant === 'express' && strength.express ? strength.express.warmUp : strength.warmUp).map((w) => <li key={w}>{w}</li>)}
+            {strength.warmUp.map((w) => <li key={w}>{w}</li>)}
           </ul>
           <ul className="muted mt-2 list-disc space-y-1 pl-5 text-sm">
             {[...strength.rules, ...(strength.progression ?? [])].map((r) => <li key={r}>{r}</li>)}
@@ -321,87 +293,95 @@ export default function Logger({ date: dateParam, session: sessionParam, variant
         </details>
       )}
 
-      {log && strength?.format === 'straight' &&
-        log.entries.map((e, i) => {
-          const def = defFor(e);
-          const p = presFor(e);
-          if (def.kind === 'test') {
+      {log &&
+        strength &&
+        blocks.map((bl, bi) => {
+          const first = log.entries[bl.entries[0]];
+          const firstDef = defForEntry(first);
+          if (firstDef.kind === 'test') {
+            const p = presFor(first);
+            const i = bl.entries[0];
+            const working = log.entries.find((x) => x.exerciseId === 'pullup');
             return (
-              <Card key={i} className="ring-sky-300 dark:ring-sky-800">
-                <ExerciseHeader def={def} p={p} />
+              <Card key={bi} className="ring-sky-300 dark:ring-sky-800">
+                <ExerciseHeader def={firstDef} p={p} />
                 <div className="muted mb-2 text-sm">Previous: {p.testedMax?.reps ?? '—'} strict reps{p.testedMax?.date ? ` (${formatUKShort(p.testedMax.date)})` : ' (previous best)'}</div>
                 <label className="flex items-center gap-3">
                   <span className="font-medium">Strict reps</span>
-                  <NumInput className="flex-1" decimal={false} value={e.sets[0]?.reps} onChange={(v) => updateEntry(i, { ...e, sets: [{ reps: v, done: v != null }] })} ariaLabel="Pull-up max test reps" />
+                  <NumInput className="flex-1" decimal={false} value={first.sets[0]?.reps} onChange={(v) => updateEntry(i, { ...first, sets: [{ reps: v, done: v != null }] })} ariaLabel="Pull-up max test reps" />
                 </label>
-                {e.sets[0]?.reps ? <p className="mt-2 text-sm text-emerald-700 dark:text-emerald-400">Working sets today: 4 × {e.sets[0].reps - 1}</p> : null}
+                {first.sets[0]?.reps && working ? (
+                  <p className="mt-2 text-sm text-emerald-700 dark:text-emerald-400">
+                    Working pull-ups today: {working.sets.length} × {aimFromTest(defForEntry(working), first.sets[0].reps)}
+                  </p>
+                ) : null}
               </Card>
             );
           }
-          // Pull-ups after a same-day test use the new max.
-          const testToday = log.entries.find((x) => x.exerciseId === 'pullupTest')?.sets[0]?.reps;
-          const aim = def.id === 'pullup' && testToday ? Math.max(testToday - 1, p.aim ?? 0) : p.aim;
+          const pair = bl.entries.length > 1;
+          const steps = allSteps.filter((st) => st.block === bi);
           return (
-            <Card key={i}>
-              <ExerciseHeader def={def} p={{ ...p, aim }} />
-              <div className="space-y-1">
-                {e.sets.map((s, si) => (
-                  <SetRow key={si} def={def} set={s} index={si} aim={aim} onChange={(ns) => updateEntry(i, { ...e, sets: e.sets.map((x, k) => (k === si ? ns : x)) })} onDone={() => markSet(i, si, aim, def.restSec, `${def.name} (${def.restLabel})`)} />
-                ))}
-              </div>
-              <ExtraControls def={def} entry={e} onEntry={(ne) => updateEntry(i, ne)} p={p} />
-            </Card>
-          );
-        })}
-
-      {log && strength?.format === 'supersets' &&
-        sessionSupersets('strengthC', log.variant ?? 'full').map(([a, b], pair) => {
-          const ia = log.entries.findIndex((e) => e.defKey === a);
-          const ib = log.entries.findIndex((e) => e.defKey === b);
-          const pairSteps = steps.filter((s) => s.pair === pair);
-          return (
-            <Card key={pair}>
-              <div className="muted mb-2 text-xs font-semibold uppercase tracking-wide">Superset {pair + 1} · alternate, rest 60–90 s between</div>
-              {[ia, ib].map((idx, k) => {
+            <Card key={bi}>
+              {pair && <div className="muted mb-2 text-xs font-semibold uppercase tracking-wide">Pair · alternate one set of each, rest {bl.restSec >= 120 ? `${bl.restSec / 60} min` : `${bl.restSec} s`} between</div>}
+              {bl.entries.map((idx, k) => {
                 const e = log.entries[idx];
-                const def = defFor(e);
+                const def = defForEntry(e);
                 const p = presFor(e);
                 return (
                   <div key={idx} className={k === 1 ? 'mt-3 border-t border-slate-100 pt-3 dark:border-slate-800' : ''}>
-                    <div className="mb-1 text-xs font-bold text-emerald-600 dark:text-emerald-400">{pair + 1}{k === 0 ? 'A' : 'B'}</div>
-                    <ExerciseHeader def={def} p={p} />
+                    {pair && <div className="mb-1 text-xs font-bold text-emerald-600 dark:text-emerald-400">{k === 0 ? 'A' : 'B'}</div>}
+                    <ExerciseHeader def={def} p={{ ...p, aim: aimFor(e, p) }} />
+                    {!pair && (
+                      <div className="space-y-1">
+                        {steps.map((st) => (
+                          <SetRow
+                            key={st.set}
+                            def={def}
+                            set={e.sets[st.set]}
+                            index={st.set}
+                            aim={aimFor(e, p)}
+                            active={nextStep?.entryIndex === st.entryIndex && nextStep.set === st.set}
+                            onChange={(ns) => updateEntry(idx, { ...e, sets: e.sets.map((x, j) => (j === st.set ? ns : x)) })}
+                            onDone={() => markSet(idx, st.set, aimFor(e, p), bl.restSec, `${def.name} (${def.restLabel})`)}
+                          />
+                        ))}
+                      </div>
+                    )}
                     <ExtraControls def={def} entry={e} onEntry={(ne) => updateEntry(idx, ne)} p={p} />
                   </div>
                 );
               })}
-              <div className="mt-3 space-y-1 border-t border-slate-100 pt-3 dark:border-slate-800">
-                {pairSteps.map((st) => {
-                  const e = log.entries[st.entryIndex];
-                  const def = defFor(e);
-                  const p = presFor(e);
-                  const isNext = nextStep && nextStep.entryIndex === st.entryIndex && nextStep.set === st.set;
-                  return (
-                    <div key={`${st.entryIndex}-${st.set}`}>
-                      <div className="muted pl-11 text-[11px]">{def.name} · set {st.set + 1}</div>
-                      <SetRow
-                        def={def}
-                        set={e.sets[st.set]}
-                        index={st.set}
-                        label={st.label}
-                        aim={p.aim}
-                        active={!!isNext}
-                        onChange={(ns) => updateEntry(st.entryIndex, { ...e, sets: e.sets.map((x, k) => (k === st.set ? ns : x)) })}
-                        onDone={() => markSet(st.entryIndex, st.set, p.aim, strength.supersetRestSec ?? def.restSec, `then ${nextLabel(log, steps, st)}`)}
-                      />
-                    </div>
-                  );
-                })}
-              </div>
+              {pair && (
+                <div className="mt-3 space-y-1 border-t border-slate-100 pt-3 dark:border-slate-800">
+                  {steps.map((st) => {
+                    const e = log.entries[st.entryIndex];
+                    const def = defForEntry(e);
+                    const p = presFor(e);
+                    return (
+                      <div key={`${st.entryIndex}-${st.set}`}>
+                        <div className="muted pl-11 text-[11px]">
+                          {def.name} · set {st.set + 1}
+                        </div>
+                        <SetRow
+                          def={def}
+                          set={e.sets[st.set]}
+                          index={st.set}
+                          label={`${st.set + 1}${st.side}`}
+                          aim={aimFor(e, p)}
+                          active={nextStep?.entryIndex === st.entryIndex && nextStep.set === st.set}
+                          onChange={(ns) => updateEntry(st.entryIndex, { ...e, sets: e.sets.map((x, j) => (j === st.set ? ns : x)) })}
+                          onDone={() => markSet(st.entryIndex, st.set, aimFor(e, p), bl.restSec, `then ${nextLabel(log, steps, st)}`)}
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </Card>
           );
         })}
 
-      {log && session && !strength && <CardioForm log={log} onChange={persist} session={session} date={date} />}
+      {log && session && !strength && <CardioForm log={log} onChange={persist} session={session} />}
 
       {log && (
         <Card>
@@ -431,10 +411,9 @@ export default function Logger({ date: dateParam, session: sessionParam, variant
   );
 }
 
-function nextLabel(log: WorkoutLog, steps: ReturnType<typeof supersetSteps>, cur: { entryIndex: number; set: number }): string {
+function nextLabel(log: WorkoutLog, steps: BlockStep[], cur: { entryIndex: number; set: number }): string {
   const i = steps.findIndex((s) => s.entryIndex === cur.entryIndex && s.set === cur.set);
   const n = steps.slice(i + 1).find((s) => !log.entries[s.entryIndex].sets[s.set].done);
-  if (!n) return 'finish';
-  const def = EXERCISES[log.entries[n.entryIndex].defKey ?? ''];
-  return `${n.label} ${def?.name ?? ''}`;
+  if (!n) return 'next exercise';
+  return `${n.set + 1}${n.side} ${defForEntry(log.entries[n.entryIndex]).name}`;
 }

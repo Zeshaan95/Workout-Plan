@@ -22,30 +22,48 @@ export type SessionId =
 
 export type ExerciseKind = 'weighted' | 'bodyweight' | 'test';
 
+export type Muscle = 'quads' | 'hamstrings' | 'glutes' | 'chest' | 'back' | 'shoulders';
+
 export interface ExerciseDef {
   id: string;
   name: string;
   kind: ExerciseKind;
-  /** Labelled "(compound)" in the plan. Drives rest, effort and the strength warning. */
+  /** Main barbell/dumbbell lifts. Drives the strength warning (rule 7) and the Compound badge. */
   compound?: boolean;
   sets: number;
   /** Rep range. For max-minus-one moves these are unused (aim comes from the tested max). */
   repMin?: number;
   repMax?: number;
   perSide?: boolean;
+  /** Push-ups: latest tested max − 1 per set. */
   maxMinusOne?: boolean;
+  /** Pull-ups: first aim is the tested max minus this, kept inside the rep range. */
+  aimFromMaxMinus?: number;
+  /** Bodyweight moves with a rep range: once every set reaches the top, suggest a backpack. */
+  loadWhenAllTop?: boolean;
   /** Default rest in seconds for the rest timer. */
   restSec: number;
-  /** Range shown to the user, e.g. "2–3 min". */
+  /** Rest shown to the user, e.g. "3 min". */
   restLabel: string;
   /** Short coaching cue shown on the exercise card. */
   cue?: string;
-  /** Rule 6: suggest a loaded backpack once reps pass this. */
+  /** Suggest a loaded backpack once any set passes this many reps. */
   backpackAfter?: number;
-  /** Rule 6: suggest feet-raised once reps pass this. */
+  /** Suggest feet-raised once reps pass this. */
   feetRaisedAfter?: number;
-  /** Only on pull-up test days (Strength B). */
+  /** Only on pull-up test days (Full body B). */
   testDayOnly?: boolean;
+  /** Muscles trained (first = main). Used to check weekly frequency and sets. */
+  muscles?: Muscle[];
+  /** No longer in any session; kept so old logs still show. */
+  retired?: boolean;
+}
+
+/** One exercise, or two done as an alternating pair (one set of each, resting between). */
+export interface Block {
+  keys: string[];
+  /** Rest after each set in this block. Defaults to the exercise's own rest. */
+  restSec?: number;
 }
 
 export interface StrengthSession {
@@ -53,22 +71,11 @@ export interface StrengthSession {
   name: string;
   short: string;
   location: string;
+  length: string;
   warmUp: string[];
   rules: string[];
-  format: 'straight' | 'supersets';
-  /** Straight sessions: exercise ids in order. Superset sessions: pairs. */
-  exercises?: string[];
-  supersets?: [string, string][];
-  supersetRestSec?: number;
+  blocks: Block[];
   progression?: string[];
-  /** Short version for busy days (Strength C): the two key supersets, fewer sets. */
-  express?: {
-    length: string;
-    sets: number;
-    warmUp: string[];
-    supersets: [string, string][];
-    note: string;
-  };
 }
 
 export interface DayPlanDef {
@@ -91,142 +98,118 @@ const units = {
 };
 
 // ---------------------------------------------------------------------------
-// Exercises
+// Exercises (revised Dec 2026 after a review against ACSM 2026 resistance-training
+// guidance: every muscle at least twice a week from the weekend sessions alone,
+// about 10 sets per muscle per week with the bonus session, 1–2 reps in reserve)
 // ---------------------------------------------------------------------------
 
-/** Compound lifts and Strength B pull-ups: 3–5 min (timer defaults to 4, adjust with ±15 s). */
-const COMPOUND_REST = { restSec: 240, restLabel: '3–5 min' };
-const ACCESSORY_REST = { restSec: 75, restLabel: '60–90 s' };
+const REST_3 = { restSec: 180, restLabel: '3 min' };
+const REST_2 = { restSec: 120, restLabel: '2 min' };
+const REST_90 = { restSec: 90, restLabel: '90 s' };
+const RIR = 'Stop 1–2 reps short of failure';
 
 export const EXERCISES: Record<string, ExerciseDef> = {
-  // Strength A — lower body (gym)
-  backSquat: { id: 'backSquat', name: 'Back squat', kind: 'weighted', compound: true, sets: 3, repMin: 5, repMax: 8, ...COMPOUND_REST, cue: 'Stop 1–2 reps short of failure' },
-  rdl: { id: 'rdl', name: 'Romanian deadlift', kind: 'weighted', compound: true, sets: 3, repMin: 6, repMax: 8, ...COMPOUND_REST, cue: 'Stop 1–2 reps short of failure' },
-  dbSplitSquat: { id: 'dbSplitSquat', name: 'Dumbbell split squats', kind: 'weighted', sets: 3, repMin: 10, repMax: 10, perSide: true, ...ACCESSORY_REST, cue: 'Each leg · 1 rep short of failure' },
-  legCurl: { id: 'legCurl', name: 'Leg curl (lying or seated)', kind: 'weighted', sets: 3, repMin: 10, repMax: 15, ...ACCESSORY_REST, cue: '1 rep short of failure' },
-  hangingLegRaiseA: { id: 'hangingLegRaise', name: 'Hanging leg raises', kind: 'bodyweight', sets: 3, repMin: 10, repMax: 12, ...ACCESSORY_REST, cue: 'Bodyweight · 1 rep short of failure' },
+  // Gym
+  backSquat: { id: 'backSquat', name: 'Back squat', kind: 'weighted', compound: true, sets: 3, repMin: 5, repMax: 8, ...REST_3, cue: RIR, muscles: ['quads', 'glutes'] },
+  rdl: { id: 'rdl', name: 'Romanian deadlift', kind: 'weighted', compound: true, sets: 3, repMin: 6, repMax: 8, ...REST_3, cue: RIR, muscles: ['hamstrings', 'glutes'] },
+  dbSplitSquat: { id: 'dbSplitSquat', name: 'Dumbbell split squats', kind: 'weighted', sets: 3, repMin: 10, repMax: 10, perSide: true, ...REST_90, cue: `Each leg · ${RIR.toLowerCase()}`, muscles: ['quads', 'glutes'] },
+  legCurl: { id: 'legCurl', name: 'Leg curl (lying or seated)', kind: 'weighted', sets: 3, repMin: 10, repMax: 15, ...REST_90, cue: RIR, muscles: ['hamstrings'] },
+  dbBench: { id: 'dbBench', name: 'Dumbbell bench press', kind: 'weighted', compound: true, sets: 3, repMin: 8, repMax: 10, ...REST_90, cue: RIR, muscles: ['chest', 'shoulders'] },
+  cableRow: { id: 'cableRow', name: 'Seated cable row', kind: 'weighted', sets: 3, repMin: 10, repMax: 12, ...REST_90, cue: RIR, muscles: ['back'] },
+  ohp: { id: 'ohp', name: 'Overhead press (barbell or dumbbell)', kind: 'weighted', compound: true, sets: 3, repMin: 6, repMax: 10, ...REST_2, cue: RIR, muscles: ['shoulders'] },
+  inclineDbPress: { id: 'inclineDbPress', name: 'Incline dumbbell press', kind: 'weighted', sets: 2, repMin: 8, repMax: 12, ...REST_90, cue: RIR, muscles: ['chest', 'shoulders'] },
+  pullupTest: { id: 'pullupTest', name: 'Pull-up max test', kind: 'test', sets: 1, testDayOnly: true, restSec: 180, restLabel: 'Rest 3 min before working sets', cue: 'Test day: do this first, strict reps only' },
+  pullup: { id: 'pullup', name: 'Pull-ups', kind: 'bodyweight', sets: 3, repMin: 4, repMax: 8, aimFromMaxMinus: 2, loadWhenAllTop: true, ...REST_2, cue: 'About 2 reps short of failure · same reps every set', muscles: ['back'] },
 
-  // Strength B — upper body (gym)
-  pullupTest: { id: 'pullupTest', name: 'Pull-up max test', kind: 'test', sets: 1, testDayOnly: true, restSec: 180, restLabel: 'Rest well before working sets', cue: 'Test day: do this first, strict reps only' },
-  pullup: { id: 'pullup', name: 'Pull-ups', kind: 'bodyweight', sets: 4, maxMinusOne: true, ...COMPOUND_REST, backpackAfter: 12, cue: 'Max minus one (latest tested max − 1) per set' },
-  dbBench: { id: 'dbBench', name: 'Dumbbell bench press', kind: 'weighted', compound: true, sets: 3, repMin: 8, repMax: 10, ...COMPOUND_REST, cue: 'Stop 1–2 reps short of failure' },
-  ohp: { id: 'ohp', name: 'Overhead press (barbell or dumbbell)', kind: 'weighted', compound: true, sets: 3, repMin: 6, repMax: 10, ...COMPOUND_REST, cue: 'Stop 1–2 reps short of failure' },
-  cableRow: { id: 'cableRow', name: 'Seated cable row', kind: 'weighted', sets: 3, repMin: 10, repMax: 12, ...ACCESSORY_REST, cue: '1 rep short of failure' },
-  dip: { id: 'dip', name: 'Dips', kind: 'bodyweight', sets: 3, maxMinusOne: true, ...ACCESSORY_REST, cue: 'Max minus one per set' },
+  // Garage bonus
+  bulgarianSplitSquat: { id: 'bulgarianSplitSquat', name: 'Bulgarian split squats', kind: 'bodyweight', sets: 3, repMin: 10, repMax: 12, perSide: true, ...REST_90, backpackAfter: 12, cue: `Rear foot on a chair or step · each leg · ${RIR.toLowerCase()}`, muscles: ['quads', 'glutes'] },
+  pushup: { id: 'pushup', name: 'Push-ups', kind: 'bodyweight', sets: 3, maxMinusOne: true, restSec: 75, restLabel: '60–90 s', feetRaisedAfter: 20, cue: 'Max minus one · feet on a step once past 20 reps', muscles: ['chest', 'shoulders'] },
+  pullupC: { id: 'pullup', name: 'Pull-ups', kind: 'bodyweight', sets: 3, repMin: 4, repMax: 8, aimFromMaxMinus: 2, loadWhenAllTop: true, restSec: 75, restLabel: '60–90 s', cue: 'About 2 reps short of failure · same reps every set', muscles: ['back'] },
+  sliderLegCurl: { id: 'sliderLegCurl', name: 'Towel-slide leg curls', kind: 'bodyweight', sets: 3, repMin: 8, repMax: 12, ...REST_90, cue: 'On your back, heels on a towel on a smooth floor, hips up, curl your heels in', muscles: ['hamstrings'] },
 
-  // Strength C — calisthenics (garage)
-  pullupC: { id: 'pullup', name: 'Pull-ups', kind: 'bodyweight', sets: 4, maxMinusOne: true, restSec: 75, restLabel: '60–90 s', backpackAfter: 12, cue: 'Max minus one per set' },
-  pushup: { id: 'pushup', name: 'Push-ups', kind: 'bodyweight', sets: 4, maxMinusOne: true, restSec: 75, restLabel: '60–90 s', feetRaisedAfter: 20, cue: 'Max minus one · feet on a step once past 20 reps' },
-  bulgarianSplitSquat: { id: 'bulgarianSplitSquat', name: 'Bulgarian split squats', kind: 'bodyweight', sets: 3, repMin: 10, repMax: 12, perSide: true, restSec: 75, restLabel: '60–90 s', backpackAfter: 12, cue: 'Rear foot on chair/step · each leg' },
-  pikePushup: { id: 'pikePushup', name: 'Pike push-ups', kind: 'bodyweight', sets: 3, repMin: 8, repMax: 12, restSec: 75, restLabel: '60–90 s' },
-  hangingLegRaiseC: { id: 'hangingLegRaise', name: 'Hanging leg raises', kind: 'bodyweight', sets: 3, repMin: 10, repMax: 12, restSec: 75, restLabel: '60–90 s' },
-  slGluteBridge: { id: 'slGluteBridge', name: 'Single-leg glute bridges', kind: 'bodyweight', sets: 3, repMin: 12, repMax: 12, perSide: true, restSec: 75, restLabel: '60–90 s', cue: 'Each leg' },
+  // Retired in the Dec 2026 review (kept so older logs still display)
+  hangingLegRaiseA: { id: 'hangingLegRaise', name: 'Hanging leg raises', kind: 'bodyweight', sets: 3, repMin: 10, repMax: 12, ...REST_90, retired: true },
+  dip: { id: 'dip', name: 'Dips', kind: 'bodyweight', sets: 3, maxMinusOne: true, ...REST_90, retired: true },
+  pikePushup: { id: 'pikePushup', name: 'Pike push-ups', kind: 'bodyweight', sets: 3, repMin: 8, repMax: 12, ...REST_90, retired: true },
+  slGluteBridge: { id: 'slGluteBridge', name: 'Single-leg glute bridges', kind: 'bodyweight', sets: 3, repMin: 12, repMax: 12, perSide: true, ...REST_90, retired: true },
 };
-
-/** Bulgarian split squat effort depends on the week type. */
-export const BSS_REPS_SHORT: Record<WeekType, number> = { football: 2, noFootball: 1 };
 
 // ---------------------------------------------------------------------------
 // Strength sessions
 // ---------------------------------------------------------------------------
 
 const GYM_RULES = [
-  'Warm-up (8 min): 5 min bike or rower, then 2 lighter warm-up sets of the first lift',
-  'Compound lifts: stop 1–2 reps short of failure · accessories: 1 rep short',
-  'Rest 3–5 min on compound lifts and pull-ups, 60–90 s on accessories',
+  'Every set: stop 1–2 reps short of failure',
+  'Rest 3 min on squats and Romanian deadlifts, 2 min on pull-ups and overhead press, 90 s on everything else',
+  'Pairs: one set of each, alternating, with the rest between',
 ];
 
 export const STRENGTH_SESSIONS: Record<'strengthA' | 'strengthB' | 'strengthC', StrengthSession> = {
   strengthA: {
     id: 'strengthA',
-    name: 'Strength A: lower body',
-    short: 'Strength A',
+    name: 'Full body A',
+    short: 'Full body A',
     location: 'Gym',
+    length: '55 min',
     warmUp: ['5 min bike or rower', '2 lighter warm-up sets of back squat'],
     rules: GYM_RULES,
-    format: 'straight',
-    exercises: ['backSquat', 'rdl', 'dbSplitSquat', 'legCurl', 'hangingLegRaiseA'],
+    blocks: [
+      { keys: ['backSquat'] },
+      { keys: ['dbBench', 'cableRow'], restSec: 90 },
+      { keys: ['legCurl'] },
+      { keys: ['pullup'] },
+    ],
   },
   strengthB: {
     id: 'strengthB',
-    name: 'Strength B: upper body',
-    short: 'Strength B',
+    name: 'Full body B',
+    short: 'Full body B',
     location: 'Gym',
-    warmUp: ['5 min bike or rower', '2 lighter warm-up sets of the first lift'],
+    length: '55 min',
+    warmUp: ['5 min bike or rower', '2 lighter warm-up sets of Romanian deadlift'],
     rules: GYM_RULES,
-    format: 'straight',
-    exercises: ['pullupTest', 'pullup', 'dbBench', 'ohp', 'cableRow', 'dip'],
+    blocks: [
+      { keys: ['pullupTest'] },
+      { keys: ['rdl'] },
+      { keys: ['ohp', 'pullup'], restSec: 120 },
+      { keys: ['dbSplitSquat'] },
+      { keys: ['inclineDbPress'] },
+    ],
   },
   strengthC: {
     id: 'strengthC',
-    name: 'Strength C: calisthenics full body',
-    short: 'Strength C',
+    name: 'Garage bonus',
+    short: 'Garage bonus',
     location: 'Garage',
-    warmUp: [
-      '3 min skipping or jogging on the spot',
-      '2 × 8 scapular pull-ups',
-      '2 × 20 s dead hangs',
-      '20 bodyweight squats',
+    length: '25 min',
+    warmUp: ['3 min skipping or jogging on the spot', '10 bodyweight squats', '1 × 8 scapular pull-ups'],
+    rules: ['Bonus session: the weekend already trains everything twice, so this adds volume', 'Every set: stop 1–2 reps short of failure', 'Push-ups and pull-ups: one set of each, alternating, 60–90 s rest between'],
+    blocks: [
+      { keys: ['bulgarianSplitSquat'] },
+      { keys: ['pushup', 'pullupC'], restSec: 75 },
+      { keys: ['sliderLegCurl'] },
     ],
-    rules: [
-      'Three supersets: one set of the first exercise, rest 60–90 s, one set of the second, rest, repeat',
-    ],
-    format: 'supersets',
-    supersets: [
-      ['pullupC', 'pushup'],
-      ['bulgarianSplitSquat', 'pikePushup'],
-      ['hangingLegRaiseC', 'slGluteBridge'],
-    ],
-    supersetRestSec: 75,
-    progression: [
-      'Add a rep per set each week while form stays strict',
-      'Past 12 reps on split squats or pull-ups, add a loaded backpack (start at 2.5–5 kg)',
-    ],
-    express: {
-      length: '20 min',
-      sets: 3,
-      warmUp: ['3 min: skipping or jogging on the spot, 1 × 8 scapular pull-ups, 10 bodyweight squats'],
-      supersets: [
-        ['pullupC', 'pushup'],
-        ['bulgarianSplitSquat', 'pikePushup'],
-      ],
-      note: 'Busy-day version: pull-ups + push-ups and split squats + pike push-ups, 3 sets each. Same reps and progression as the full session.',
-    },
+    progression: ['Add a rep per set each week while form stays strict', 'Past 12 reps on split squats, add a loaded backpack (start at 2.5–5 kg)'],
   },
 };
 
 // ---------------------------------------------------------------------------
-// Weekly schedule — two week types
+// Weekly schedule — two week types (football is optional)
 // ---------------------------------------------------------------------------
 
 const FOOTBALL_WEEK: DayPlanDef[] = [
-  { session: 'jog', title: 'Easy jog (treadmill or lit route)', length: '20–40 min', when: 'After school or evening' },
-  { session: 'strengthC', title: 'Strength C: calisthenics full body (garage)', length: '45 min (or 20 min express)', when: 'As soon as you get home' },
+  { session: 'restSteps', title: 'Rest: steps (12,000)', length: '—', when: '—' },
+  { session: 'strengthC', title: 'Garage bonus: full body', length: '25 min', when: 'After school (or Wednesday if missed)', notes: ['Bonus: the weekend sessions already train every muscle twice'] },
   { session: 'restCook', title: 'Rest: steps and cook-up', length: '—', when: '—' },
-  { session: 'football', title: 'Football', length: '60 min', when: 'Evening' },
-  { session: 'restSteps', title: 'Rest: steps only', length: '—', when: '—' },
-  { session: 'strengthA', title: 'Strength A: lower body (gym)', length: '65–75 min', when: 'Morning, 08:00–10:00' },
-  { session: 'strengthB', title: 'Strength B: upper body (gym), then weekly review and cook-up', length: '65–75 min', when: 'Morning, 08:00–10:00' },
+  { session: 'football', title: 'Football (optional)', length: '60 min', when: 'Evening' },
+  { session: 'restSteps', title: 'Rest: steps (12,000)', length: '—', when: '—' },
+  { session: 'strengthA', title: 'Full body A (gym)', length: '55 min', when: 'Morning, 08:00–10:00' },
+  { session: 'strengthB', title: 'Full body B (gym), then weekly review and cook-up', length: '55 min', when: 'Morning, 08:00–10:00' },
 ];
 
-const NO_FOOTBALL_WEEK: DayPlanDef[] = FOOTBALL_WEEK.map((d, i) => {
-  if (i === 1) {
-    return { ...d, notes: ['No-football week: take Bulgarian split squats to 1 rep short of failure (not 2)'] };
-  }
-  if (i === 3) {
-    return {
-      session: 'walk',
-      title: 'Incline treadmill walk (or long brisk outdoor walk)',
-      length: '50–60 min',
-      when: 'Evening',
-      notes: [
-        "Once Monday's jog is a comfortable 30 min, this can be a second easy jog instead",
-        'Never more than 2 runs a week',
-      ],
-    };
-  }
-  return d;
-});
+const NO_FOOTBALL_WEEK: DayPlanDef[] = FOOTBALL_WEEK.map((d, i) =>
+  i === 3 ? { session: 'restSteps', title: 'Rest: steps (a long walk counts)', length: '—', when: '—' } : d,
+);
 
 export const WEEK_TYPES: Record<WeekType, DayPlanDef[]> = {
   football: FOOTBALL_WEEK,
@@ -291,14 +274,14 @@ export const HIP_ROUTINES: Record<'full' | 'desk', HipRoutine> = {
 export const HIP_SAFETY = 'Stretch to a mild pull, never pain. Stop if you feel pinching in the front of the hip, and see a GP or physio for pain rather than tightness.';
 
 export const SESSION_LABELS: Record<SessionId, string> = {
-  jog: 'Easy jog',
-  strengthC: 'Strength C (garage)',
+  jog: 'Jog',
+  strengthC: 'Garage bonus',
   restCook: 'Rest: steps and cook-up',
   football: 'Football',
   restSteps: 'Rest: steps only',
-  strengthA: 'Strength A (gym)',
-  strengthB: 'Strength B (gym)',
-  walk: 'Incline walk',
+  strengthA: 'Full body A (gym)',
+  strengthB: 'Full body B (gym)',
+  walk: 'Walk',
 };
 
 // ---------------------------------------------------------------------------
@@ -350,23 +333,13 @@ export const PLAN = {
     end: '2027-01-01' as ISODate,
     weekdayTime: '10:00–11:30',
     /** Weekday sessions whose time moves during the festive fortnight. */
-    movableSessions: ['jog', 'strengthC', 'walk'] as SessionId[],
-    note: 'Festive fortnight: weekday sessions move to 10:00–11:30. If football stops for the holidays, switch this week to no football.',
+    movableSessions: ['strengthC'] as SessionId[],
+    note: 'Festive fortnight: the garage bonus moves to 10:00–11:30. Football is optional, so switch it off if it stops for the holidays.',
   },
 
   pullupTestDays: ['2026-11-22', '2026-12-27'] as ISODate[],
   previousPullupBest: 7,
 
-  jog: {
-    startMin: 20,
-    startMax: 25,
-    stepMin: 5,
-    everyWeeks: 2,
-    capMin: 35,
-    capMax: 40,
-    maxRunsPerWeek: 2,
-    startNote: 'Conversational pace, or alternate 4 min jogging with 1 min walking',
-  },
 
   waist: {
     baselineDate: '2026-11-09' as ISODate,
@@ -489,11 +462,13 @@ export const PLAN = {
 export type DailyTargets = typeof PLAN.dailyTargets;
 
 /** Gym compound lifts tracked by the strength warning (rule 7) and strength charts. */
-export const GYM_LIFTS = ['backSquat', 'rdl', 'dbSplitSquat', 'legCurl', 'dbBench', 'ohp', 'cableRow'];
+export const GYM_LIFTS = ['backSquat', 'rdl', 'dbBench', 'ohp', 'dbSplitSquat', 'legCurl', 'cableRow', 'inclineDbPress'];
 export const COMPOUND_LIFTS = Object.values(EXERCISES)
   .filter((e) => e.compound)
   .map((e) => e.id);
-export const BODYWEIGHT_MOVES = ['pullup', 'pushup', 'dip', 'bulgarianSplitSquat', 'pikePushup', 'hangingLegRaise', 'slGluteBridge'];
+export const BODYWEIGHT_MOVES = ['pullup', 'pushup', 'bulgarianSplitSquat', 'sliderLegCurl'];
+/** Exercises dropped in the Dec 2026 review; shown in charts only if they have history. */
+export const RETIRED_MOVES = ['dip', 'pikePushup', 'hangingLegRaise', 'slGluteBridge'];
 
 /** Exercise display info by logged id (A/C variants share an id, e.g. hanging leg raises). */
 export function exerciseName(id: string): string {

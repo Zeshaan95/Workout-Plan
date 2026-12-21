@@ -94,7 +94,7 @@ export default function App() {
       screen = <RecipeEdit id={route.params.get('id')} date={dateOverride} meal={route.params.get('meal')} />;
       break;
     case '/log':
-      screen = <Logger date={dateOverride} session={route.params.get('session')} variant={route.params.get('variant')} />;
+      screen = <Logger date={dateOverride} session={route.params.get('session')} />;
       break;
     case '/hips':
       screen = <HipRoutine version={route.params.get('version')} />;

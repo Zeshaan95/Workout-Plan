@@ -46,7 +46,7 @@ describe('backup', () => {
     const csv = weighInsCSV([{ date: '2026-11-09', time: '07:00', kg: 97 }]);
     expect(csv).toBe('date,time,weight_kg,stone_lb,note\n2026-11-09,07:00,97.00,15 st 4 lb,\n');
     const lifts = liftsCSV([{ date: '2026-11-14', session: 'strengthA', status: 'complete', entries: [{ exerciseId: 'backSquat', sets: [{ weightKg: 80, reps: 6 }] }] }]);
-    expect(lifts.split('\n')[1]).toBe('2026-11-14,Strength A (gym),complete,Back squat,1,80,6,,,,,');
+    expect(lifts.split('\n')[1]).toBe('2026-11-14,Full body A (gym),complete,Back squat,1,80,6,,,,,');
   });
 });
 

@@ -1,6 +1,18 @@
+<!-- App icon: a kettlebell (strength) with a falling trend line (weight coming down).
+     Full bleed with no rounded corners: iOS and Android apply their own mask. The artwork stays
+     inside the central 80% circle, so the same file works as a maskable icon.
+     After editing, run: node scripts/icons.cjs -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="0" fill="#0f172a"/>
-  <path d="M96 168 L216 288 L296 216 L416 336" fill="none" stroke="#10b981" stroke-width="44" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="416" cy="336" r="34" fill="#10b981"/>
-  <text x="256" y="440" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="72" font-weight="700" fill="#e2e8f0">2 st</text>
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2dd4a0"/>
+      <stop offset="1" stop-color="#04664a"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#g)"/>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M178 244 C150 176 146 98 212 98 L300 98 C366 98 362 176 334 244" stroke="#fff" stroke-width="44"/>
+    <path d="M188 432 Q172 432 161 422 A140 140 0 1 1 351 422 Q340 432 324 432 Z" fill="#fff"/>
+    <path d="M172 280 L228 342 L272 300 L340 374" stroke="#047857" stroke-width="36"/>
+  </g>
 </svg>

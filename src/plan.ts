@@ -418,6 +418,8 @@ export const PLAN = {
       fields: 'code,product_name,product_name_en,brands,nutriments,serving_size,serving_quantity',
       pageSize: 25,
     },
+    /** Halal recipe library (src/data/halalRecipes.ts): minimum protein per portion, and what counts as quick. */
+    recipeLibrary: { minProtein: 40, quickMinutes: 25, maxPortions: 12 },
     /** Photo analysis with Claude (your own Anthropic API key, stored only on the phone). */
     photo: {
       model: 'claude-opus-5-5',

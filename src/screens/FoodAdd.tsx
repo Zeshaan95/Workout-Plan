@@ -202,6 +202,7 @@ export default function FoodAdd({ date: dateParam, meal: mealParam, recipe: reci
           <>
             <a className="btn-secondary px-2 text-sm" href={`#/food/new?date=${date}&meal=${meal}`}>Create food</a>
             <a className="btn-secondary px-2 text-sm" href={`#/food/recipe?date=${date}&meal=${meal}`}>New recipe</a>
+            <a className="btn-secondary col-span-2 px-2 text-sm" href={`#/food/library?date=${date}&meal=${meal}`}>Halal recipes ({PLAN.diary.recipeLibrary.minProtein} g+ protein)</a>
           </>
         )}
       </div>

@@ -11,6 +11,8 @@ import FoodAudit from './screens/FoodAudit';
 import FoodEdit from './screens/FoodEdit';
 import RecipeEdit from './screens/RecipeEdit';
 import Habits from './screens/Habits';
+import HalalRecipes from './screens/HalalRecipes';
+import HalalRecipeView from './screens/HalalRecipeView';
 import HipRoutine from './screens/HipRoutine';
 import Logger from './screens/Logger';
 import More from './screens/More';
@@ -89,6 +91,12 @@ export default function App() {
       break;
     case '/food/new':
       screen = <FoodEdit id={route.params.get('id')} date={dateOverride} meal={route.params.get('meal')} barcode={route.params.get('barcode')} />;
+      break;
+    case '/food/library':
+      screen = <HalalRecipes date={dateOverride} meal={route.params.get('meal')} />;
+      break;
+    case '/food/library/view':
+      screen = <HalalRecipeView key={route.params.get('id')} id={route.params.get('id')} date={dateOverride} meal={route.params.get('meal')} />;
       break;
     case '/food/recipe':
       screen = <RecipeEdit id={route.params.get('id')} date={dateOverride} meal={route.params.get('meal')} />;

@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
 import ServingSheet, { Sheet } from '../components/ServingSheet';
-import { Card, Page } from '../components/ui';
+import { Card, LinkRow, Page } from '../components/ui';
 import { db, syncHabitsFromDiary } from '../db';
 import { useSettings, useToday } from '../hooks';
 import { PLAN } from '../plan';
@@ -94,6 +94,10 @@ export default function FoodDiary({ date: dateParam }: { date?: string | null })
           <p className="mt-3 text-sm text-amber-700 dark:text-amber-400">Under the {t.kcalFloor.toLocaleString('en-GB')} kcal floor: don't go lower than that.</p>
         )}
         <p className="muted mt-2 text-xs">Same target on every day, training or not. Totals fill in your calorie and protein habits.</p>
+      </Card>
+
+      <Card className="py-1">
+        <LinkRow href={`#/food/library?date=${date}`} title="Halal recipes" sub={`At least ${PLAN.diary.recipeLibrary.minProtein} g protein a portion, no fish`} />
       </Card>
 
       {PLAN.diary.meals.map((m) => {

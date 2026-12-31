@@ -5,7 +5,7 @@ import { Card, NumInput, Page } from '../components/ui';
 import { db, syncHabitsFromDiary } from '../db';
 import { useToday } from '../hooks';
 import { PLAN } from '../plan';
-import { makeEntry, recipeItemNutrients, recipeServings, recipeToFood, recipeTotals, type Food, type MealId, type Recipe } from '../lib/food';
+import { itemAsFood, makeEntry, recipeItemNutrients, recipeServings, recipeToFood, recipeTotals, type MealId, type Recipe } from '../lib/food';
 
 /** Build a batch recipe (e.g. the Wednesday/Sunday cook-up), then log it by portion or by grams. */
 export default function RecipeEdit({ id, date: dateParam, meal: mealParam }: { id?: string | null; date?: string | null; meal?: string | null }) {
@@ -153,7 +153,7 @@ export default function RecipeEdit({ id, date: dateParam, meal: mealParam }: { i
 
       {editing != null && recipe.items[editing] && (
         <ServingSheet
-          food={allFoods.find((f) => f.id === recipe.items[editing].foodId) ?? ({ name: recipe.items[editing].name, brand: recipe.items[editing].brand, source: 'custom', servings: [recipe.items[editing].serving] } as Food)}
+          food={allFoods.find((f) => f.id === recipe.items[editing].foodId) ?? itemAsFood(recipe.items[editing])}
           initialServing={recipe.items[editing].serving}
           initialQty={recipe.items[editing].qty}
           initialMeal={meal}

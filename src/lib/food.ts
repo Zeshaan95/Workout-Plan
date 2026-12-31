@@ -33,6 +33,8 @@ export interface Food {
   unit?: 'g' | 'ml';
   /** Set for recipes: ingredients and how many portions they make. */
   recipe?: Recipe;
+  /** Halal recipe library id, when this food is a saved copy of a library recipe. */
+  libraryId?: string;
   /** Nutrients per 100 g, when known (lets you log any number of grams). */
   per100g?: Nutrients | null;
   servings: Serving[];
@@ -334,6 +336,16 @@ export function draftToFood(d: FoodDraft, base?: Food): Food {
 
 export function recipeItemNutrients(i: RecipeItem): Nutrients {
   return scale(i.serving, i.qty);
+}
+
+/** Rebuild a food from an ingredient that isn't in My foods, so its amount can still be edited (in grams where known). */
+export function itemAsFood(i: RecipeItem): Food {
+  const base = { name: i.name, brand: i.brand, source: 'custom' as const };
+  if (i.serving.grams && i.qty === 1) {
+    const per100g = scale(i.serving, 100 / i.serving.grams);
+    return { ...base, per100g, servings: [{ label: '100 g', grams: 100, ...per100g }] };
+  }
+  return { ...base, servings: [i.serving] };
 }
 
 export function recipeTotals(r: Recipe): Nutrients {
